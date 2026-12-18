@@ -2,6 +2,16 @@
 
 # Unreleased
 
+ * `tools/gopher2600/build.sh`: cross-compiles **Gopher2600** (the Go Atari
+   2600 emulator, with AtariVox/SpeakJet support) for armhf, next to Stella.
+   The result is an honest one: a valid ARM binary (22.3 MB, hard-float,
+   glibc 2.17) that **runs under `qemu-arm` in `HEADLESS` mode** but cannot
+   open a window, on the emulator or on the console, because Gopher2600 wants
+   desktop OpenGL 3.2 (or 2.1 with `-tags gl21`) and the Mali400 only speaks
+   OpenGL ES 2.0. The recipe pins the upstream commit, stubs the GLX/pixel
+   format headers that `go-gl` insists on at compile time, patches go-sdl2
+   against the firmware's SDL 2.0.9 fork, and rewrites four `go.mod` replaces
+   because `proxy.golang.org` is unreachable here.
  * Add `libspeakjet` (SpeakJet / AtariVox speech synthesis) with two tools:
    `sjplay`, which speaks the codes on the console through ALSA, and `sjwav`,
    which renders them to a 48 kHz WAV.

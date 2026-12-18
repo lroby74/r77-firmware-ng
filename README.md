@@ -454,6 +454,21 @@ The library is also installed as `/usr/lib/libspeakjet.a` with its header in
 builds `sjplay` for the console (`bin/speakjet/armhf/sjplay`) without the
 firmware toolchain.
 
+### Gopher2600: compila, ma non gira
+
+L'altro emulatore Atari 2600 in circolazione, quello scritto in Go, si compila
+per armhf con [`tools/gopher2600/build.sh`](tools/gopher2600/build.sh) e ne esce
+un ELF valido (22,3 MB, hard-float, glibc 2.17). Non è però un secondo emulatore
+utilizzabile sulla console: Gopher2600 disegna con **OpenGL desktop** (3.2 core,
+o 2.1 con il build tag `gl21`) e la Mali400 di questa macchina ha solo **OpenGL
+ES 2.0**. Sotto `qemu-arm` il binario gira — la modalità `HEADLESS`, quella dei
+test di regressione, risponde ai comandi del debugger — ma la modalità con la
+finestra no.
+
+Quindi Stella resta l'emulatore del firmware. La ricetta, i tre ostacoli veri
+(stub GLX, patch a go-sdl2, `-z now` di zig) e cosa servirebbe per andare oltre
+(`gl4es`) sono in [`tools/gopher2600/README.md`](tools/gopher2600/README.md).
+
 ---
 
 ## Console buttons

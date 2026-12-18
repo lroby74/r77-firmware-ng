@@ -12,6 +12,9 @@ zconf.h
 /app/speakjet/sjplay
 /bin/speakjet/
 
+# Gopher2600: artefatto di compilazione, si rigenera con tools/gopher2600/build.sh
+/bin/gopher2600/
+
 # Copia comoda dello zip di consegna nella radice: quella versionata sta in
 # ROBERTO/ (vedi il LEGGIMI dentro l'archivio), questa e' solo per il viewer.
 /r77-firmware-ng-speakjet-src.zip
