@@ -5,6 +5,13 @@
  * Add `libspeakjet` (SpeakJet / AtariVox speech synthesis) with two tools:
    `sjplay`, which speaks the codes on the console through ALSA, and `sjwav`,
    which renders them to a 48 kHz WAV.
+ * Stella now emulates the **SpeakJet** chip of the AtariVox cartridge and mixes
+   its voice into the console's audio, so the games that talk (Wizard of Wor
+   Arcade, Galagon, Zoo Keeper …) finally speak on the RetroN 77. The right
+   controller port becomes an AtariVox when it would be a joystick or a SaveKey;
+   a joystick in that port keeps working and the existing SaveKey save file is
+   reused. Verified with a test ROM: `app/speakjet/vox-test/`, and the audio the
+   emulator produced is `app/speakjet/stella-hello.wav`.
 
 # 6.6.0
 

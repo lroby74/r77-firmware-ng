@@ -13,6 +13,10 @@ CXXFLAGS := $(CFLAGS_HP)
 LD :=  arm-none-linux-gnueabihf-c++
 LDFLAGS := -march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4
 LIBS +=  -L$(BUILDDIR)/lib -lSDL2 -lpng -lz -pthread
+# Chip vocale dell'AtariVox (lib/speakjet): Stella lo emula e ne somma
+# il suono al TIA. Il percorso e' relativo a app/stella/stella, dove gira
+# questa build; l'archivio lo produce prima 'make lib/speakjet/compile'.
+LIBS += ../../lib/speakjet/libspeakjet.a -lm
 RANLIB := arm-none-linux-gnueabihf-ranlib
 INSTALL := install
 AR := arm-none-linux-gnueabihf-ar cru
@@ -39,7 +43,7 @@ PROFILE :=
 
 HAVE_GCC = 1
 
-INCLUDES += -I$(BUILDDIR)/include -I/$(BUILDDIR)/include/SDL2 -Isrc/emucore -Isrc/common -Isrc/common/tv_filters -Isrc/gui -Isrc/emucore/tia -Isrc/emucore/tia/frame-manager -Isrc/emucore/elf -Isrc/os/unix -Isrc/os/unix/r77 -Isrc/lib/json -Isrc/common/repository/sqlite -Isrc/lib/sqlite -Isrc/lib/nanojpeg -Isrc/lib/tinyexif -I/usr/local/include/SDL2 -D_THREAD_SAFE
+INCLUDES += -I../../lib/speakjet -I$(BUILDDIR)/include -I/$(BUILDDIR)/include/SDL2 -Isrc/emucore -Isrc/common -Isrc/common/tv_filters -Isrc/gui -Isrc/emucore/tia -Isrc/emucore/tia/frame-manager -Isrc/emucore/elf -Isrc/os/unix -Isrc/os/unix/r77 -Isrc/lib/json -Isrc/common/repository/sqlite -Isrc/lib/sqlite -Isrc/lib/nanojpeg -Isrc/lib/tinyexif -I/usr/local/include/SDL2 -D_THREAD_SAFE
 OBJS +=
 DEFINES +=  -DUNIX -DBSPF_UNIX -DRETRON77 -DSOUND_SUPPORT -DJOYSTICK_SUPPORT -DSDL_SUPPORT -DGUI_SUPPORT -DIMAGE_SUPPORT -DZIP_SUPPORT
 LDFLAGS +=

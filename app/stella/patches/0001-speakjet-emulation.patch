@@ -1,0 +1,646 @@
+From 8437e2b3946a35d45f64e6cdc6ba85e83401b8c1 Mon Sep 17 00:00:00 2001
+From: Arena agent <agent@example.invalid>
+Date: Fri, 18 Dec 2026 12:49:11 +0000
+Subject: [PATCH] Emulate the AtariVox SpeakJet and mix its voice into the
+ audio
+
+Stella emulates the AtariVox EEPROM but not the SpeakJet chip inside the
+cartridge, so the games that talk stayed silent.  This adds the chip from
+lib/speakjet (MIT, v0.5.10, Andrew Davie) and feeds it from the serial
+protocol the games already use:
+
+  * SpeakJetAudio wraps one sj_chip.  writeByte() takes the byte the game
+    shifted out, ready() the Buffer Half Full line, and sample() the next
+    sample; tia::Audio::addSample() sums it into the TIA's own sample at
+    31.4 kHz, before any resampling, so there is no extra thread, no extra
+    queue and no added latency.  Silent chip, one branch and no work.
+  * AtariVox drives those calls when no real serial port is open, and keeps
+    a Joystick underneath: directions and fire keep working for the games
+    that treat the port as a plain joystick, and pin 3 stays the EEPROM's
+    SDA/SCL only for the games that actually use I2C.  READY is the chip's
+    own line once the game has sent a byte, and the joystick's "down" before
+    that, which is what a game waiting to speak reads as ready.
+  * Console, on the RetroN 77 only: the right port becomes an AtariVox when
+    it would be a joystick or a SaveKey, so nothing has to be configured per
+    game, and an existing savekey_eeprom.dat is reused so high scores stay.
+
+Verified on a headless build with app/speakjet/vox-test: the ROM bit-bangs
+19200 baud on the right port, waits for READY like the real games do, and the
+samples taken at the mixing point match sjwav's rendering of the same codes
+sample by sample in pitch (593/592, 87/87, 400/397 Hz).
+---
+ src/emucore/AtariVox.cxx      |  56 +++++++++++++-
+ src/emucore/AtariVox.hxx      |  28 ++++++-
+ src/emucore/Console.cxx       |  39 ++++++++++
+ src/emucore/SaveKey.cxx       |   3 +
+ src/emucore/SaveKey.hxx       |  13 ++++
+ src/emucore/SpeakJetAudio.cxx | 139 ++++++++++++++++++++++++++++++++++
+ src/emucore/SpeakJetAudio.hxx |  95 +++++++++++++++++++++++
+ src/emucore/module.mk         |   1 +
+ src/emucore/tia/Audio.cxx     |  28 ++++++-
+ 9 files changed, 395 insertions(+), 7 deletions(-)
+ create mode 100644 src/emucore/SpeakJetAudio.cxx
+ create mode 100644 src/emucore/SpeakJetAudio.hxx
+
+diff --git a/src/emucore/AtariVox.cxx b/src/emucore/AtariVox.cxx
+index 76ed1486d..c14212625 100644
+--- a/src/emucore/AtariVox.cxx
++++ b/src/emucore/AtariVox.cxx
+@@ -18,15 +18,22 @@
+ #include "MediaFactory.hxx"
+ #include "System.hxx"
+ #include "AtariVox.hxx"
++#include "Joystick.hxx"
++#include "SpeakJetAudio.hxx"
+ 
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ AtariVox::AtariVox(Jack jack, const Event& event, const System& system,
+                    const string& portname, const FSNode& eepromfile,
+                    const onMessageCallback& callback)
+   : SaveKey(jack, event, system, eepromfile, callback, Controller::Type::AtariVox),
++    myJoystick{make_unique<Joystick>(jack, event, system)},
+     mySerialPort{MediaFactory::createSerialPort()}
+ {
+-  if(mySerialPort->openPort(portname))
++  // MODIFICA LOCALE (non e' Stella ufficiale).
++  // Il joystick che sta sotto deve continuare a rispondere: vedi AtariVox.hxx.
++  mySerialValid = mySerialPort->openPort(portname);
++
++  if(mySerialValid)
+   {
+     myCTSFlip = !mySerialPort->isCTS();
+     if(myCTSFlip)
+@@ -58,6 +65,21 @@ bool AtariVox::read(DigitalPin pin)
+     //        READY signal is sent directly to pin 2
+     case DigitalPin::Two:
+     {
++      // MODIFICA LOCALE (non e' Stella ufficiale).
++      //
++      // Con il chip emulato la linea READY e' quella del chip vero: bassa
++      // quando il suo buffer di ingresso e' pieno, e il gioco aspetta. Prima
++      // che il gioco abbia mandato un byte, pero', questo pin resta la
++      // direzione "giu'" del joystick: un gioco che non parla non si accorge
++      // di niente.
++      if(!mySerialValid)
++      {
++        if(!mySpeechActive)
++          return myJoystick->read(pin);
++
++        return setPin(pin, SpeakJetAudio::instance().ready());
++      }
++
+       // Some USB-serial adaptors support only CTS, others support only
+       // software flow control
+       // So we check the state of both then AND the results, on the
+@@ -77,8 +99,17 @@ bool AtariVox::read(DigitalPin pin)
+           (mySerialPort->isCTS() ^ myCTSFlip) && myReadyStateSoftFlow);
+     }
+ 
++    // MODIFICA LOCALE (non e' Stella ufficiale).
++    // Il pin 3 e' SDA dell'EEPROM solo per chi la usa davvero (il gioco porta
++    // SDA o SCL a 0 almeno una volta). Per tutti gli altri resta la direzione
++    // sinistra del joystick, come prima che questa porta fosse un AtariVox.
++    case DigitalPin::Three:
++      if(mySerialValid || SaveKey::eepromInUse())
++        return SaveKey::read(pin);
++      return myJoystick->read(pin);
++
+     default:
+-      return SaveKey::read(pin);
++      return myJoystick ? myJoystick->read(pin) : SaveKey::read(pin);
+   }
+ }
+ 
+@@ -132,7 +163,17 @@ void AtariVox::clockDataIn(bool value)
+       else
+       {
+         const uInt8 data = ((myShiftRegister >> 1) & 0xff);
+-        mySerialPort->writeByte(data);
++
++        if(mySerialValid)
++          mySerialPort->writeByte(data);
++        else
++        {
++          // MODIFICA LOCALE (non e' Stella ufficiale).
++          // Byte del tutto identico a quello che il 2600 manderebbe al chip:
++          // entra nel buffer di lib/speakjet, che lo pronuncia.
++          SpeakJetAudio::instance().writeByte(data);
++          mySpeechActive = true;
++        }
+       }
+       myShiftRegister = 0;
+     }
+@@ -141,9 +182,18 @@ void AtariVox::clockDataIn(bool value)
+   myLastDataWriteCycle = cycle;
+ }
+ 
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++void AtariVox::update()
++{
++  // MODIFICA LOCALE: il joystick sotto l'AtariVox segue gli eventi come sempre
++  if(myJoystick)
++    myJoystick->update();
++}
++
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ void AtariVox::reset()
+ {
+   myLastDataWriteCycle = 0;
++  mySpeechActive = false;
+   SaveKey::reset();
+ }
+diff --git a/src/emucore/AtariVox.hxx b/src/emucore/AtariVox.hxx
+index 88e6039f0..7c4e97584 100644
+--- a/src/emucore/AtariVox.hxx
++++ b/src/emucore/AtariVox.hxx
+@@ -25,6 +25,8 @@ class FSNode;
+ #include "Control.hxx"
+ #include "SaveKey.hxx"
+ 
++class Joystick;
++
+ /**
+   Richard Hutchinson's AtariVox "controller": A speech synthesizer and
+   storage device.
+@@ -77,7 +79,7 @@ class AtariVox : public SaveKey
+       Update the entire digital and analog pin state according to the
+       events currently set.
+     */
+-    void update() override { }
++    void update() override;
+ 
+     /**
+       Returns the name of this controller.
+@@ -95,6 +97,13 @@ class AtariVox : public SaveKey
+       return Controller::about(swappedPorts) + myAboutString;
+     }
+ 
++    /**
++      MODIFICA LOCALE (non e' Stella ufficiale).
++      Vero se questo AtariVox e' emulato (nessuna porta seriale reale
++      aperta): in quel caso la voce la produce SpeakJetAudio.
++    */
++    bool isEmulated() const { return !mySerialValid; }
++
+   private:
+    void clockDataIn(bool value);
+ 
+@@ -119,6 +128,16 @@ class AtariVox : public SaveKey
+     // "close enough".
+     uInt64 myLastDataWriteCycle{0};
+ 
++    // MODIFICA LOCALE (non e' Stella ufficiale).
++    //
++    // Senza un AtariVox vero attaccato a una porta seriale il chip va emulato.
++    // myJoystick e' il joystick che sta sotto: sul RetroN 77 questa porta deve
++    // continuare a funzionare come joystick, perche' il firmware la da' per
++    // AtariVox a tutti i giochi. Le direzioni e il fuoco arrivano da li';
++    // l'AtariVox si prende solo il pin 1 (dati) e, quando il gioco parla, il
++    // pin 2 (READY); il pin 3 (EEPROM) solo quando il gioco usa davvero I2C.
++    unique_ptr<Joystick> myJoystick;
++
+     // When using software flow control, assume the device starts in READY mode
+     bool myReadyStateSoftFlow{true};
+ 
+@@ -129,6 +148,13 @@ class AtariVox : public SaveKey
+     // Holds information concerning serial port usage
+     string myAboutString;
+ 
++    // MODIFICA LOCALE: c'e' una porta seriale vera aperta?
++    bool mySerialValid{false};
++
++    // MODIFICA LOCALE: il gioco ha gia' mandato almeno un byte al chip? Fino a
++    // quel momento questo controller si comporta come un joystick normale.
++    bool mySpeechActive{false};
++
+   private:
+     // Following constructors and assignment operators not supported
+     AtariVox() = delete;
+diff --git a/src/emucore/Console.cxx b/src/emucore/Console.cxx
+index 1678acf9c..64ad7bd66 100644
+--- a/src/emucore/Console.cxx
++++ b/src/emucore/Console.cxx
+@@ -965,6 +965,30 @@ void Console::setControllers(string_view romMd5)
+       }
+     }
+ 
++#if defined(RETRON77)
++    // MODIFICA LOCALE (non e' Stella ufficiale).
++    //
++    // Sul RetroN 77 un AtariVox non si puo' collegare: o lo si emula, o i
++    // giochi che parlano (Wizard of Wor Arcade, Galagon, la lista e' lunga)
++    // restano muti. La porta destra e' quella dove l'AtariVox va per
++    // convenzione, quella che i giochi Champ Games interrogano all'avvio, ed e'
++    // anche la porta che il rilevamento di questa build marca SaveKey.
++    //
++    // Percio' sulla destra un joystick o una SaveKey diventano un AtariVox
++    // emulato. Non si perde niente: AtariVox ha dentro la stessa EEPROM della
++    // SaveKey, e il joystick continua a rispondere perche' la classe AtariVox
++    // qui sotto tiene un joystick vero e gli lascia le direzioni e il fuoco
++    // finche' il gioco non comincia a parlare (AtariVox.cxx). Un controller
++    // diverso da joystick o SaveKey - paddle, driving, tastiera, QuadTari - non
++    // viene toccato.
++    if(rightType == Controller::Type::Joystick ||
++       rightType == Controller::Type::SaveKey)
++    {
++      Logger::debug("AtariVox emulato sulla porta destra");
++      rightType = Controller::Type::AtariVox;
++    }
++#endif
++
+     unique_ptr<Controller>
+       leftC = getControllerPort(leftType, Controller::Jack::Left, romMd5),
+       rightC = getControllerPort(rightType, Controller::Jack::Right, romMd5);
+@@ -1090,6 +1114,21 @@ unique_ptr<Controller> Console::getControllerPort(
+     {
+       FSNode nvramfile = myOSystem.nvramDir();
+       nvramfile /= "atarivox_eeprom.dat";
++#if defined(RETRON77)
++      // MODIFICA LOCALE (non e' Stella ufficiale).
++      // Su questa console l'AtariVox si e' sempre presentato come SaveKey (le
++      // ROM che salvano contengono il codice I2C e il rilevamento le dava per
++      // SaveKey), quindi i salvataggi esistenti stanno in
++      // savekey_eeprom.dat. Se quello c'e' e l'altro no, si continua a usare
++      // quello: i punteggi gia' salvati non spariscono quando la porta diventa
++      // un AtariVox.
++      {
++        FSNode savekeyfile = myOSystem.nvramDir();
++        savekeyfile /= "savekey_eeprom.dat";
++        if(savekeyfile.exists() && !nvramfile.exists())
++          nvramfile = savekeyfile;
++      }
++#endif
+       const Controller::onMessageCallback callback = [&os = myOSystem]
+       (string_view msg)
+         {
+diff --git a/src/emucore/SaveKey.cxx b/src/emucore/SaveKey.cxx
+index 84a6d9b5e..842452327 100644
+--- a/src/emucore/SaveKey.cxx
++++ b/src/emucore/SaveKey.cxx
+@@ -71,6 +71,8 @@ void SaveKey::write(DigitalPin pin, bool value)
+     case DigitalPin::Three:
+       setPin(pin, value);
+       myEEPROM->writeSDA(value);
++      // MODIFICA LOCALE: il gioco sta pilotando il bus I2C
++      if(!value) myEepromInUse = true;
+       break;
+ 
+     // Pin 4: EEPROM SCL
+@@ -78,6 +80,7 @@ void SaveKey::write(DigitalPin pin, bool value)
+     case DigitalPin::Four:
+       setPin(pin, value);
+       myEEPROM->writeSCL(value);
++      if(!value) myEepromInUse = true;
+       break;
+ 
+     default:
+diff --git a/src/emucore/SaveKey.hxx b/src/emucore/SaveKey.hxx
+index df77e62dd..aa66aaf9e 100644
+--- a/src/emucore/SaveKey.hxx
++++ b/src/emucore/SaveKey.hxx
+@@ -61,6 +61,16 @@ class SaveKey : public Controller
+   public:
+     using Controller::read;
+ 
++    /**
++      MODIFICA LOCALE (non e' Stella ufficiale).
++
++      Vero da quando il gioco ha cominciato a pilotare I2C (ha portato SDA o
++      SCL a 0). Serve all'AtariVox emulato: finche' l'EEPROM non viene usata,
++      il pin 3 resta quello del joystick, e un gioco che non sa niente della
++      SaveKey continua a leggere la direzione sinistra.
++    */
++    bool eepromInUse() const { return myEepromInUse; }
++
+     /**
+       Read the value of the specified digital pin for this controller.
+ 
+@@ -115,6 +125,9 @@ class SaveKey : public Controller
+     // The EEPROM used in the SaveKey
+     unique_ptr<MT24LC256> myEEPROM;
+ 
++    // MODIFICA LOCALE: vedi eepromInUse()
++    bool myEepromInUse{false};
++
+   private:
+     // Following constructors and assignment operators not supported
+     SaveKey() = delete;
+diff --git a/src/emucore/SpeakJetAudio.cxx b/src/emucore/SpeakJetAudio.cxx
+new file mode 100644
+index 000000000..ce1a9c3e8
+--- /dev/null
++++ b/src/emucore/SpeakJetAudio.cxx
+@@ -0,0 +1,139 @@
++//============================================================================
++//
++//   SSSS    tt          lll  lll
++//  SS  SS   tt           ll   ll
++//  SS     tttttt  eeee   ll   ll   aaaa
++//   SSSS    tt   ee  ee  ll   ll      aa
++//  SS  SS   tt   eeeeee  ll   ll   aaaaa  --  "An Atari 2600 VCS Emulator"
++//  SS  SS   tt   ee      ll   ll  aa  aa
++//   SSSS     ttt  eeeee llll llll  aaaaa
++//
++// Copyright (c) 1995-2024 by Bradford W. Mott, Stephen Anthony
++// and the Stella Team
++//
++// See the file "License.txt" for information on usage and redistribution of
++// this file, and for a DISCLAIMER OF ALL WARRANTIES.
++//============================================================================
++
++#include "SpeakJetAudio.hxx"
++
++#include "speakjet.h"
++
++#include <cmath>
++
++namespace {
++  // Il TIA produce due campioni per scanline: 31400 al secondo, che e' il
++  // formato dei frammenti che Stella mette in coda (EmulationTiming).
++  constexpr double TIA_SAMPLE_RATE = 31400.0;
++
++  // Campioni del chip consumati per ogni campione del TIA (48k / 31.4k).
++  constexpr double STEP = static_cast<double>(SJ_SAMPLE_RATE) / TIA_SAMPLE_RATE;
++
++  // Il chip esce intorno a 0.5 di fondo scala: a meta' dell'ampiezza del TIA,
++  // la voce si sente sopra gli effetti dei giochi senza doverli abbassare, e
++  // il limite sotto tiene fuori il clipping quando i due suonano insieme.
++  constexpr double MIX_GAIN = 1.5;
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++SpeakJetAudio& SpeakJetAudio::instance()
++{
++  static SpeakJetAudio ourInstance;
++  return ourInstance;
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++SpeakJetAudio::SpeakJetAudio()
++{
++  myChip = sj_new();
++  if(myChip)
++  {
++    // SJ_OUTPUT_CLEAN, cioe' il predefinito: l'uscita "atarivox" aggiunge le
++    // immagini di clock fino a 20 kHz, che a 31.4 kHz di campionamento
++    // rientrerebbero come distorsione.
++    sj_set_output(myChip, SJ_OUTPUT_CLEAN);
++  }
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++SpeakJetAudio::~SpeakJetAudio()
++{
++  if(myChip)
++    sj_free(myChip);
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++void SpeakJetAudio::reset()
++{
++  const std::lock_guard<std::mutex> lock(myMutex);
++
++  if(myChip)
++    sj_power_on(myChip);
++
++  myIndex = myLength = 0;
++  myPhase = 0.0;
++  mySounding = false;
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++void SpeakJetAudio::writeByte(uInt8 byte)
++{
++  const std::lock_guard<std::mutex> lock(myMutex);
++
++  if(myChip)
++    sj_write_byte(myChip, byte);
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++bool SpeakJetAudio::ready()
++{
++  const std::lock_guard<std::mutex> lock(myMutex);
++
++  return myChip ? !sj_buffer_half_full(myChip) : false;
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++bool SpeakJetAudio::refill()
++{
++  if(!myChip)
++    return false;
++
++  // Nessun suono in corso e niente in coda: non c'e' niente da rendere.
++  if(!mySounding && sj_buffered(myChip) == 0)
++    return false;
++
++  myIndex = 0;
++  myLength = BUFFER_SIZE;
++  mySounding = sj_render(myChip, myBuffer, BUFFER_SIZE);
++  return true;
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++Int16 SpeakJetAudio::sample()
++{
++  const std::lock_guard<std::mutex> lock(myMutex);
++
++  if(myIndex >= myLength && !refill())
++    return 0;
++
++  const double a = myBuffer[myIndex];
++  const double b = (myIndex + 1 < myLength) ? myBuffer[myIndex + 1] : a;
++  const double value = a + (b - a) * myPhase;
++
++  myPhase += STEP;
++  while(myPhase >= 1.0)
++  {
++    myPhase -= 1.0;
++    ++myIndex;
++  }
++  if(myIndex >= myLength)
++  {
++    // Si ricarica al prossimo campione; la fase resta dov'e', cosi' il ritmo
++    // non ha scalini al confine fra un blocco e l'altro.
++    myIndex = 0;
++    myLength = 0;
++  }
++
++  const long l = std::lround(value * MIX_GAIN * 32767.0);
++  return static_cast<Int16>(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
++}
+diff --git a/src/emucore/SpeakJetAudio.hxx b/src/emucore/SpeakJetAudio.hxx
+new file mode 100644
+index 000000000..2d25c80fc
+--- /dev/null
++++ b/src/emucore/SpeakJetAudio.hxx
+@@ -0,0 +1,95 @@
++//============================================================================
++//
++//   SSSS    tt          lll  lll
++//  SS  SS   tt           ll   ll
++//  SS     tttttt  eeee   ll   ll   aaaa
++//   SSSS    tt   ee  ee  ll   ll      aa
++//  SS  SS   tt   eeeeee  ll   ll   aaaaa  --  "An Atari 2600 VCS Emulator"
++//  SS  SS   tt   ee      ll   ll  aa  aa
++//   SSSS     ttt  eeeee llll llll  aaaaa
++//
++// Copyright (c) 1995-2024 by Bradford W. Mott, Stephen Anthony
++// and the Stella Team
++//
++// See the file "License.txt" for information on usage and redistribution of
++// this file, and for a DISCLAIMER OF ALL WARRANTIES.
++//============================================================================
++
++#ifndef SPEAKJET_AUDIO_HXX
++#define SPEAKJET_AUDIO_HXX
++
++#include <mutex>
++
++#include "bspf.hxx"
++
++struct sj_chip;
++
++/**
++  MODIFICA LOCALE (non e' Stella ufficiale).
++
++  Il chip vocale dell'AtariVox: l'emulazione sta in lib/speakjet (SpeakJet C
++  Library di Andrew Davie, licenza MIT), qui c'e' solo il collante.
++
++  Due lati, uno per thread in teoria ma in pratica uno solo:
++
++    * writeByte() arriva da AtariVox quando il gioco ha finito di spostare un
++      byte sulla porta joystick (thread dell'emulazione);
++    * mix() viene chiamato dal TIA per ogni campione audio prodotto, sempre nel
++      thread dell'emulazione, e somma il campione del chip al campione del TIA.
++
++  Il chip va a 48 kHz, il TIA produce i suoi campioni a 31.4 kHz: la conversione
++  e' un'interpolazione lineare, e siccome l'uscita della libreria e' gia'
++  limitata in banda sotto i 14 kHz non serve altro filtro.
++
++  Se il chip tace non si rende niente: costo zero finche' il gioco non parla.
++
++  @author  la comunita' del RetroN 77 HD
++*/
++class SpeakJetAudio
++{
++  public:
++    /** The one chip: on the real thing there is one AtariVox per console, and
++        a game talks to it on one port only. */
++    static SpeakJetAudio& instance();
++
++  public:
++    /** Power the chip on again and throw away what is queued (console reset,
++        or a new ROM). */
++    void reset();
++
++    /** Hand one byte of the serial stream to the chip, as the console would
++        do one bit at a time on pin 1 of the joystick port. */
++    void writeByte(uInt8 byte);
++
++    /** The state of the READY line: false when the chip's input buffer is
++        (half) full and the console must wait before sending another byte. */
++    bool ready();
++
++    /** The next SpeakJet sample, to be added to the TIA's own. Zero while
++        the chip is silent, and in that case nothing is rendered at all. */
++    Int16 sample();
++
++  private:
++    SpeakJetAudio();
++    ~SpeakJetAudio();
++
++    SpeakJetAudio(const SpeakJetAudio&) = delete;
++    SpeakJetAudio& operator=(const SpeakJetAudio&) = delete;
++
++    /** Render the next block of samples. Returns false if there is nothing to
++        render (no sound and no commands waiting). */
++    bool refill();
++
++  private:
++    sj_chip* myChip{nullptr};
++    std::mutex myMutex;
++
++    static constexpr uInt32 BUFFER_SIZE = 256;
++    float myBuffer[BUFFER_SIZE]{};
++    uInt32 myIndex{0};
++    uInt32 myLength{0};
++    double myPhase{0.0};
++    bool mySounding{false};
++};
++
++#endif // SPEAKJET_AUDIO_HXX
+diff --git a/src/emucore/module.mk b/src/emucore/module.mk
+index 82246a2cb..068e52bd3 100644
+--- a/src/emucore/module.mk
++++ b/src/emucore/module.mk
+@@ -95,6 +95,7 @@ MODULE_OBJS := \
+ 	src/emucore/SaveKey.o \
+ 	src/emucore/Serializer.o \
+ 	src/emucore/Settings.o \
++	src/emucore/SpeakJetAudio.o \
+ 	src/emucore/Switches.o \
+ 	src/emucore/System.o \
+ 	src/emucore/TIASurface.o \
+diff --git a/src/emucore/tia/Audio.cxx b/src/emucore/tia/Audio.cxx
+index 76506da43..c35637f34 100644
+--- a/src/emucore/tia/Audio.cxx
++++ b/src/emucore/tia/Audio.cxx
+@@ -17,6 +17,7 @@
+ 
+ #include "Audio.hxx"
+ #include "AudioQueue.hxx"
++#include "SpeakJetAudio.hxx"
+ 
+ #include <cmath>
+ 
+@@ -53,6 +54,11 @@ void Audio::reset()
+ 
+   myChannel0.reset();
+   myChannel1.reset();
++
++  // MODIFICA LOCALE (non e' Stella ufficiale).
++  // Un reset (avvio, tasto reset, cambio di ROM) azzera anche il chip vocale
++  // dell'AtariVox: la frase a meta' non deve continuare sopra il gioco nuovo.
++  SpeakJetAudio::instance().reset();
+ }
+ 
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+@@ -85,14 +91,30 @@ void Audio::addSample(uInt8 sample0, uInt8 sample1)
+ {
+   if(!myAudioQueue) return;
+ 
++  // MODIFICA LOCALE (non e' Stella ufficiale).
++  //
++  // Qui si mescola la voce dell'AtariVox al suono del TIA. Il punto e' scelto
++  // apposta: questo e' l'unico posto in cui Stella produce i campioni audio
++  // nel thread dell'emulazione, a 31.4 kHz, prima che il risampler e il
++  // driver SDL ne facciano quello che vogliono. Il chip e' quindi alimentato
++  // dallo stesso flusso che finisce in altoparlante, senza altre code e senza
++  // thread in piu'. Se il chip tace mix() non tocca il campione.
++  const Int16 vox = SpeakJetAudio::instance().sample();
++  auto add = [](Int16 tia, Int16 sj) -> Int16 {
++    const int32_t sum = static_cast<int32_t>(tia) + static_cast<int32_t>(sj);
++    return static_cast<Int16>(sum > 32767 ? 32767 : sum < -32768 ? -32768 : sum);
++  };
++
++
+   if(myAudioQueue->isStereo()) {
+     myCurrentFragment[static_cast<size_t>(2 * mySampleIndex)] =
+-      myMixingTableIndividual[sample0];
++      add(myMixingTableIndividual[sample0], vox);
+     myCurrentFragment[static_cast<size_t>(2 * mySampleIndex + 1)] =
+-      myMixingTableIndividual[sample1];
++      add(myMixingTableIndividual[sample1], vox);
+   }
+   else {
+-    myCurrentFragment[mySampleIndex] = myMixingTableSum[sample0 + sample1];
++    myCurrentFragment[mySampleIndex] =
++      add(myMixingTableSum[sample0 + sample1], vox);
+   }
+ 
+   if(++mySampleIndex == myAudioQueue->fragmentSize()) {
+-- 
+2.39.5
+

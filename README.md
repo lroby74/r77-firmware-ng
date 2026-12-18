@@ -398,8 +398,39 @@ The image is 48 MB and grows to the size of your card on first boot.
 
 ### SpeakJet (AtariVox) speech
 
-The image carries `libspeakjet`, an emulation of the **SpeakJet** speech chip
-that sits in the **AtariVox** cartridge, and two small tools that use it:
+The AtariVox cartridge holds a **SpeakJet** speech chip. Stella never emulated
+it, so on the RetroN 77 every game that talks — *Wizard of Wor Arcade*,
+*Galagon*, *Zoo Keeper* and the other Champ Games titles with speech — stayed
+silent. This build emulates the chip and mixes its voice into the console's
+audio.
+
+Nothing to configure: the **right controller port** is presented to the game as
+an AtariVox whenever it would otherwise be a joystick or a SaveKey. A joystick
+plugged there keeps working as a joystick (the emulated cartridge passes the
+directions and the fire button through), and an existing SaveKey save file
+(`savekey_eeprom.dat`) is reused, so high scores do not disappear.
+
+The voice is summed into the TIA's own samples at 31.4 kHz, inside the
+emulation thread, before Stella's resampler and before the SDL driver: no extra
+thread, no extra queue, and no delay that would matter. When the chip is silent
+it costs nothing — one branch per sample.
+
+The emulation itself is `lib/speakjet`: v0.5.10 of Andrew Davie's MIT library,
+sources in this tree, linked statically (`app/stella/config/config.mak`). The
+glue lives in `src/emucore/SpeakJetAudio.{hxx,cxx}`, in `AtariVox` (the two
+serial lines) and in one hunk of `tia/Audio.cxx` (the summing point). The volume
+of the voice relative to the TIA is one constant, `MIX_GAIN` in
+`SpeakJetAudio.cxx`.
+
+To hear it without a cartridge, `app/speakjet/vox-test/` holds a 4K test ROM and
+the (65-line) generator that builds it: the ROM bit-bangs the serial protocol at
+19200 baud on the right port, waiting for the READY line like the real games do,
+and says `/HH EH LL OW/`. `app/speakjet/stella-hello.wav` is what came out of the
+emulator, recorded from the mixing point, and `app/speakjet/vox-test/README.md`
+has the details. The changes to Stella itself are also kept as a patch in
+`app/stella/patches/`, so they can be re-applied to a clean tree.
+
+The image also carries two tools that use the same library directly:
 
 ```
 sjplay 183 7 159 146 164 4        # speaks on the console's speaker
@@ -414,13 +445,12 @@ project's `text2speakjet` turns English text into them, and both tools accept it
 loads `libasound.so.2` at run time, the copy already in the image — so run it
 when Stella is not holding the sound card. `sjwav` only writes a file.
 
-The library itself is installed as `/usr/lib/libspeakjet.a` with its header in
-`/usr/include`, so a Stella build with AtariVox audio support can link it;
-nothing in the current emulator binary uses it yet. See
+The library is also installed as `/usr/lib/libspeakjet.a` with its header in
+`/usr/include`, so other programs can link it. See
 [`lib/speakjet/README.md`](lib/speakjet/README.md) for the API, the provenance
-(v0.5.10, MIT, by Andrew Davie) and
-`app/speakjet/build-standalone.sh`, which builds `sjplay` for the console
-(`bin/speakjet/armhf/sjplay`) without the firmware toolchain.
+(v0.5.10, MIT, by Andrew Davie) and `app/speakjet/build-standalone.sh`, which
+builds `sjplay` for the console (`bin/speakjet/armhf/sjplay`) without the
+firmware toolchain.
 
 ---
 
