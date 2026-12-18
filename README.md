@@ -3,7 +3,7 @@
 A firmware image for the Hyperkin RetroN 77 built around **Stella 7.0**, with a
 set of console-side additions that are not available anywhere else: a live
 overclock/underclock menu, an on-screen SoC temperature readout, a self-expanding
-SD card image, and three real emulation bugs fixed. **Update (18 december 2026): an emulated AtariVox / SpeakJet voice synthesizer is now included — see the [v7.0 release](https://github.com/lroby74/r77-firmware-ng/releases/tag/v7.0) for the new files and notes.**
+SD card image, and three real emulation bugs fixed. **Update (18 december 2026): an emulated AtariVox / SpeakJet voice synthesizer is now included — see the [v7.0-AtariVox release](https://github.com/lroby74/r77-firmware-ng/releases/tag/v7.0-AtariVox) for the new files and notes.**
 
 As far as we can tell this is the **first build of Stella 7.0 that runs on a
 RetroN 77**. Stella ships a RetroN 77 target, but it had evidently not been
