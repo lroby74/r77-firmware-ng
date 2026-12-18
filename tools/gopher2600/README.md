@@ -243,6 +243,16 @@ Per questo esiste `app/gopher2600/Makefile`: quando i binari sono in
 `bin/gopher2600/armhf/`, un normale `make` li mette nel rootfs e da lì nella
 uImage:
 
+Il modo più corto per arrivarci, su una macchina che sa già costruire il
+firmware, è un comando solo:
+
+```bash
+./tools/gopher2600/make-firmware-image.sh            # -> out/uImage
+./tools/gopher2600/make-firmware-image.sh --sdcard   # -> anche out/sdcard.img
+```
+
+che poi è questo, se preferisci i passi separati:
+
 ```bash
 ./tools/gopher2600/build.sh --gl21     # una volta (qui o su un'altra macchina)
 make                                   # uImage + sdcard.img con dentro:
