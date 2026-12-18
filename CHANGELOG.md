@@ -1,5 +1,10 @@
 # Changelog
 
+# Unreleased
+
+ * Add `libspeakjet` (SpeakJet / AtariVox speech synthesis) and the `sjwav` tool
+   that renders SpeakJet codes to a 48 kHz WAV on the console.
+
 # 6.6.0
 
  * Keep multiple dump files when dumping to SD.

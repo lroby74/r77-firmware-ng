@@ -4,9 +4,11 @@ include ./app/uboot/Makefile
 include ./lib/alsa/Makefile
 include ./lib/libpng/Makefile
 include ./lib/zlib/Makefile
+include ./lib/speakjet/Makefile
 include ./app/stella/Makefile
 include ./kernel/armbian-linux/Makefile
 include ./app/dumper/Makefile
+include ./app/speakjet/Makefile
 include ./app/expandfs/Makefile
 include ./app/fbmsg/Makefile
 include ./app/dropbear/Makefile
@@ -21,6 +23,7 @@ all:
 	make app/uboot/compile
 	make lib/alsa/compile
 	make lib/zlib/compile
+	make lib/speakjet/compile
 	make lib/png/compile
 	make lib/libump/compile
 	make lib/sunxi-mali/compile
@@ -29,6 +32,7 @@ all:
 	make app/sftpserver/compile
 	make app/stella/compile
 	make app/dumper/compile
+	make app/speakjet/compile
 	make app/expandfs/compile
 	make lima-memtester
 	make cpio
@@ -40,6 +44,7 @@ clean:
 	make app/uboot/clean
 	make lib/alsa/clean
 	make lib/zlib/clean
+	make lib/speakjet/clean
 	make lib/png/clean
 	make lib/libump/clean
 	make lib/sunxi-mali/clean
@@ -48,6 +53,7 @@ clean:
 	make app/sftpserver/distclean
 	make app/stella/clean
 	make app/dumper/clean
+	make app/speakjet/clean
 	make app/expandfs/clean
 	make kernel/armbian-linux/clean
 
@@ -57,12 +63,14 @@ distclean:
 	make app/uboot/distclean
 	make lib/alsa/distclean
 	make lib/zlib/distclean
+	make lib/speakjet/distclean
 	make lib/png/distclean
 	make lib/libump/distclean
 	make lib/sunxi-mali/distclean
 	make lib/sdl2/distclean
 	make app/stella/distclean
 	make app/dumper/distclean
+	make app/speakjet/distclean
 	make app/expandfs/distclean
 	make app/dropbear/distclean
 	make app/sftpserver/distclean
@@ -74,6 +82,7 @@ install:
 	make lib/alsa/install
 	make lib/png/install
 	make lib/zlib/install
+	make lib/speakjet/install
 	make lib/libump/install
 	make lib/sunxi-mali/install
 	make lib/sdl2/install
@@ -81,6 +90,7 @@ install:
 	make app/sftpserver/install
 	make app/stella/install
 	make app/dumper/install
+	make app/speakjet/install
 	make app/expandfs/install
 	make kernel/armbian-linux/install
 

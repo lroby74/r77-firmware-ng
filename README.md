@@ -396,6 +396,25 @@ The image is 48 MB and grows to the size of your card on first boot.
   the controller microcontroller is sending right now. The OC settings screen
   displays it live.
 
+### SpeakJet (AtariVox) speech
+
+The image carries `libspeakjet`, an emulation of the **SpeakJet** speech chip
+that sits in the **AtariVox** cartridge, plus a small tool that uses it:
+
+```
+sjwav -o /tmp/phrase.wav 183 7 159 146 164 4
+echo "183, 7, 159, 146, 164, 4" | sjwav -o /tmp/phrase.wav
+aplay /tmp/phrase.wav
+```
+
+The codes are the bytes an Atari 2600 would send to the cartridge; the upstream
+project's `text2speakjet` turns English text into them. Output is 16 bit mono at
+48 kHz. The library itself is installed as `/usr/lib/libspeakjet.a` with its
+header in `/usr/include`, so a Stella build with AtariVox audio support can link
+it; nothing in the current emulator binary uses it yet. See
+[`lib/speakjet/README.md`](lib/speakjet/README.md) for the API and the
+provenance (v0.5.10, MIT, by Andrew Davie).
+
 ---
 
 ## Console buttons

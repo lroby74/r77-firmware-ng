@@ -4,3 +4,8 @@
 SDL_config.h
 zconf.h
 *~
+
+# SpeakJet: risultati di compilazione (i sorgenti sono versionati)
+/lib/speakjet/*.o
+/lib/speakjet/libspeakjet.a
+/app/speakjet/sjwav
