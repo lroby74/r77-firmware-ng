@@ -36,9 +36,11 @@ shift
   exit 1
 }
 
-# librerie ARM del firmware (SDL2, libpng, zlib) accanto al binario o nel build
+# Librerie ARM del firmware (SDL2, libpng, zlib): prima l'albero qemu
+# (out-qemu, quello linkato con -z lazy), poi quello normale, poi le librerie
+# accanto al binario.
 LIBS=""
-for d in "$(dirname "$BIN")/../lib" "$TOPDIR/out/build_root/lib"; do
+for d in "$TOPDIR/out-qemu/build_root/lib" "$TOPDIR/out/build_root/lib" "$(dirname "$BIN")/../lib"; do
   [ -d "$d" ] && LIBS="${LIBS:+$LIBS:}$d"
 done
 [ -n "$LIBS" ] && export LD_LIBRARY_PATH="${LIBS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

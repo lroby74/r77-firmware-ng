@@ -17,6 +17,7 @@ eseguibile ARM come se fosse nativo. Serve a rispondere alla domanda che con
 | `get-rootfs.sh` | scarica una libc armhf completa (`toolchain/rootfs-armhf/`) per i binari dinamici |
 | `run-arm.sh` | esegue un binario ARM con `qemu-arm`, con `-L` e `LD_LIBRARY_PATH` gia' a posto |
 | `self-test.sh` | verifica che l'emulatore esegua davvero codice ARM e che il risultato coincida con l'host |
+| `build-stella-lazy.sh` | rifà Stella (più zlib, libpng, SDL2) linkata con `-z lazy`, l'unico modo per farla partire sotto qemu |
 | `ffi-stub/` | libffi minima: serve solo a far compilare glib (vedi sotto) |
 
 Il binario finisce in `toolchain/qemu/bin/qemu-arm`, che sta in `.gitignore`
@@ -108,28 +109,68 @@ una libc piu' vecchia di quella della console (2.33) non e' un problema.
   sha256 `19e990e2c8ab9f4e…`). Cioe': compilatore ARM, `lib/speakjet` e
   `app/speakjet/render.c` danno gli stessi campioni dell'host, non solo
   "compilano".
-* `bin/speakjet/armhf-static/sjplay -l` stampa la tabella dei fonemi.
+* **Stella gira sotto qemu e parla.** Vedi la sezione qui sotto.
+
+## Stella sotto qemu
+
+Il binario che va sulla console e' linkato da zig con `BIND_NOW` (full RELRO) e
+con il vecchio `ld.so` del rootfs (glibc 2.19) va in `SIGSEGV` dentro
+`_dl_relocate_object`. Con `-Wl,-z,lazy` la rilocazione passa, ma serve su
+*tutto*: anche zlib, libpng e SDL2 sono linkate con `BIND_NOW`, ed e' li' che
+Stella moriva subito dopo. `build-stella-lazy.sh` rifa' i tre alberi in
+`out-qemu/` e rilinka Stella contro quelli, senza toccare niente di quello che
+si consegna:
+
+```sh
+./tools/qemu/build-stella-lazy.sh      # ~1 minuto, serve un 'make' gia' fatto
+                                       # produce out-qemu/stella-qemu
+./tools/qemu/get-rootfs.sh             # una volta sola
+```
+
+Poi:
+
+```sh
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/tmp/arm.raw \
+  ./tools/qemu/run-arm.sh out-qemu/stella-qemu \
+  -video software -rc joystick app/speakjet/vox-test/vox-test.bin
+```
+
+Cosa si vede e cosa significa:
+
+* **`-video software` serve**: con il driver video `dummy` di SDL2 2.0.9 non
+  c'e' nessun renderer OpenGL, e senza questa opzione Stella si ferma con
+  `Couldn't find matching render driver`.
+* Sull'uscita compaiono `sqlite DB /mnt/stella/stella.sqlite3 failed to
+  initialize` e `ERROR writing MT24LC256 data file`: sono i percorsi della
+  console (`/mnt/stella`), e il secondo dice che la ROM e' partita e ha
+  toccato l'EEPROM del SaveKey dentro l'AtariVox, cioe' la porta destra e'
+  stata configurata come AtariVox.
+* **Il file audio della SDL e' float32, stereo, 48 kHz di default**: letto
+  come int16 sembra rumore bianco a fondo scala (ci sono cascato anch'io). Con
+  `-audio.sample_rate 44100` il formato dei campioni non cambia, cambia solo la
+  frequenza.
+* Il parlato c'e': "hello" da 0,48 a 1,12 s, **0,64 s**, e correla **0,82**
+  con la cattura fatta sull'x86_64 (`app/speakjet/stella-hello.wav`). Non e'
+  1,0 perche' la cattura x86 e' presa al punto di mixaggio dell'emulatore,
+  mentre questa passa per lo stadio di uscita audio della console (volume e
+  ricampionamento). L'audio catturato e' in
+  `app/speakjet/stella-hello-qemu.wav`.
 
 ## Limiti, detti chiaramente
 
-* **`out/rootfs/usr/bin/stella` (dinamico) non parte ancora.** Il difetto sta
-  in `ld.so`: la rilocazione dei binari prodotti da zig (che linka con
-  `BIND_NOW`, cioe' full RELRO) muore con `SIGSEGV` in `_dl_relocate_object`.
-  Il rimedio l'abbiamo trovato: basta `-Wl,-z,lazy`. Ricompilato cosi',
-  `sjplay` parte e stampa i fonemi, mentre la stessa Stella rilinkata arriva
-  a `relocation processing: …/libz.so.1` e cade li': **anche le librerie
-  condivise del firmware (zlib, libpng, SDL2) sono linkate da zig con
-  `BIND_NOW`**, quindi per una Stella completa vanno rifatte tutte con
-  `-z lazy`. Non l'abbiamo fatto perche' e' un binario di prova, non quello
-  che va sulla console: li' l'`ld.so` e' glibc 2.33 e il full RELRO e' la
-  scelta giusta.
-* **Il rootfs e' glibc 2.19**, la console ha 2.33: l'emulazione non dice niente
-  su SDL2, ALSA, joystick e driver video della console, che restano da provare
+* qemu emula la CPU, non la console: i percorsi hardware veri (framebuffer
+  `/dev/fb0`, ALSA, joystick, la SD su `/mnt/stella`) qui non esistono. Che il
+  codice ARM parta e produca la voce giusta non dice niente su come si comporta
   sull'hardware.
+* Il rootfs e' glibc 2.19, la console ha 2.33: per i simboli va bene (i binari
+  chiedono al massimo `GLIBC_2.17`), ma non e' la stessa libc.
 * L'emulatore e' `qemu-arm` (user-mode), non `qemu-system-arm`: non c'e' nessun
-  kernel o macchina da avviare, si esegue solo un eseguibile. Per far girare
-  l'immagine completa del firmware servirebbe QEMU di sistema, cioe' un'altra
-  build (`--target-list=arm-softmmu`) con pixman e senza `--disable-system`.
+  kernel da avviare, si esegue solo un eseguibile. Per far girare l'immagine
+  completa del firmware servirebbe QEMU di sistema, cioe' un'altra build
+  (`--target-list=arm-softmmu`) con pixman e senza `--disable-system`.
+* La build `out-qemu/` e' un albero di prova: git la ignora, e il binario per la
+  console resta quello di `out/` (full RELRO), che `build-stella-lazy.sh`
+  rimette a posto comunque vada.
 
 ## Riferimenti
 

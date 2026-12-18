@@ -428,7 +428,9 @@ the (65-line) generator that builds it: the ROM bit-bangs the serial protocol at
 and says `/HH EH LL OW/`. `app/speakjet/stella-hello.wav` is what came out of the
 emulator, recorded from the mixing point, and `app/speakjet/vox-test/README.md`
 has the details. The changes to Stella itself are also kept as a patch in
-`app/stella/patches/`, so they can be re-applied to a clean tree.
+`app/stella/patches/`, so they can be re-applied to a clean tree. The same ROM
+also runs on the ARM build through `qemu-arm` (see `tools/qemu/`): the voice
+comes out there too, as `app/speakjet/stella-hello-qemu.wav`.
 
 The image also carries two tools that use the same library directly:
 

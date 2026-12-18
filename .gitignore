@@ -15,3 +15,4 @@ zconf.h
 # Copia comoda dello zip di consegna nella radice: quella versionata sta in
 # ROBERTO/ (vedi il LEGGIMI dentro l'archivio), questa e' solo per il viewer.
 /r77-firmware-ng-speakjet-src.zip
+/out-qemu

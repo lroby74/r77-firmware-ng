@@ -13,6 +13,13 @@
    `get-rootfs.sh` fetches an armhf glibc for the dynamic binaries,
    `run-arm.sh` runs one, `self-test.sh` proves it: the ARM build of `sjplay`
    renders a WAV byte-identical to the x86_64 one.
+ * `tools/qemu/build-stella-lazy.sh`: relinks zlib, libpng, SDL2 and Stella
+   with `-z lazy` into `out-qemu/`, which is what makes Stella start under
+   `qemu-arm` (zig's `BIND_NOW` trips the old `ld.so` of the armhf rootfs).
+   With that, `out-qemu/stella-qemu -video software -rc joystick
+   app/speakjet/vox-test/vox-test.bin` runs the test ROM and the AtariVox
+   speaks; the capture is `app/speakjet/stella-hello-qemu.wav` (0,64 s, 0,82
+   correlation with the x86_64 one).
  * `tools/arm-toolchain/install.sh`: installs an ARM toolchain for this
    firmware out of zig (no downloads beyond the `ziglang` package), enough to
    build libspeakjet, zlib, libpng, SDL2, the SpeakJet tools and Stella for the

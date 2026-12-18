@@ -58,3 +58,8 @@ Se il chip non risponde, il colpevole è quasi sempre uno di questi tre:
 
 Il file `../stella-hello.wav` è quello che è uscito da questo test: catturato al
 punto di mixaggio dell'emulatore, non rigenerato con `sjwav`.
+
+`../stella-hello-qemu.wav` è la stessa cosa ma prodotta dalla build ARM eseguita
+sotto `qemu-arm` (vedi `tools/qemu/README.md`): la voce c'è, con la stessa
+durata (0,64 s), e correla 0,82 con quella dell'x86_64 — non 1,0 perché passa
+per lo stadio di uscita audio della console.
