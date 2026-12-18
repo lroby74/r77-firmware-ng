@@ -5,6 +5,11 @@
  * Add `libspeakjet` (SpeakJet / AtariVox speech synthesis) with two tools:
    `sjplay`, which speaks the codes on the console through ALSA, and `sjwav`,
    which renders them to a 48 kHz WAV.
+ * `tools/arm-toolchain/install.sh`: installs an ARM toolchain for this
+   firmware out of zig (no downloads beyond the `ziglang` package), enough to
+   build libspeakjet, zlib, libpng, SDL2, the SpeakJet tools and Stella for the
+   console: Cortex-A7 hard-float, `GLIBC_2.17` at most, static libc++. Kernel
+   and u-boot still need the GNU toolchain.
  * Stella now emulates the **SpeakJet** chip of the AtariVox cartridge and mixes
    its voice into the console's audio, so the games that talk (Wizard of Wor
    Arcade, Galagon, Zoo Keeper …) finally speak on the RetroN 77. The right

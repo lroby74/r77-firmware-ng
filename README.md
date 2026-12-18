@@ -683,6 +683,19 @@ being newer than the one this firmware normally uses. They are listed first,
 because without them the build either fails or produces a binary that does not
 start on the console.
 
+**0. Or skip the whole list: `tools/arm-toolchain/install.sh`.** That script
+installs a working `arm-none-linux-gnueabihf-*` toolchain built on zig (clang,
+lld, its own static libc++, glibc 2.17 as the baseline) into `./toolchain`, where
+`build/main.mk` already looks for it, and with it `make` builds libspeakjet,
+zlib, libpng, SDL2, the SpeakJet tools and Stella for the console. The resulting
+`stella` is Cortex-A7 hard-float, ~5.4 MB, needs nothing newer than `GLIBC_2.17`
+and does not depend on the console's libstdc++, so none of the five workarounds
+below (sysroot, patched `pthread.h`, static libstdc++, `__isoc23_strtoul`,
+`arc4random`) are needed. It does not build the kernel or u-boot — those still
+want a real GNU ARM toolchain; see
+[`tools/arm-toolchain/README.md`](tools/arm-toolchain/README.md) for what it
+covers and what it does not.
+
 **1. GCC 13 or newer is required.** Stella 7.0 uses `using enum`, a C++20
 feature the shipped GCC 10 does not implement, and `ostringstream::view()`,
 which needs libstdc++ 11. The Arm GNU Toolchain 13.3 (`arm-none-linux-gnueabihf`)
