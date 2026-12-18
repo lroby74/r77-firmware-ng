@@ -399,21 +399,28 @@ The image is 48 MB and grows to the size of your card on first boot.
 ### SpeakJet (AtariVox) speech
 
 The image carries `libspeakjet`, an emulation of the **SpeakJet** speech chip
-that sits in the **AtariVox** cartridge, plus a small tool that uses it:
+that sits in the **AtariVox** cartridge, and two small tools that use it:
 
 ```
-sjwav -o /tmp/phrase.wav 183 7 159 146 164 4
-echo "183, 7, 159, 146, 164, 4" | sjwav -o /tmp/phrase.wav
-aplay /tmp/phrase.wav
+sjplay 183 7 159 146 164 4        # speaks on the console's speaker
+sjplay -l                         # the 127 sound names
+echo "183, 7, 159, 146, 164, 4" | sjplay
+sjwav -o /tmp/phrase.wav 183 7 159 146 164 4 && aplay /tmp/phrase.wav
 ```
 
 The codes are the bytes an Atari 2600 would send to the cartridge; the upstream
-project's `text2speakjet` turns English text into them. Output is 16 bit mono at
-48 kHz. The library itself is installed as `/usr/lib/libspeakjet.a` with its
-header in `/usr/include`, so a Stella build with AtariVox audio support can link
-it; nothing in the current emulator binary uses it yet. See
-[`lib/speakjet/README.md`](lib/speakjet/README.md) for the API and the
-provenance (v0.5.10, MIT, by Andrew Davie).
+project's `text2speakjet` turns English text into them, and both tools accept its
+`.byte 183, 7, $FF` output as it is printed. `sjplay` plays through ALSA — it
+loads `libasound.so.2` at run time, the copy already in the image — so run it
+when Stella is not holding the sound card. `sjwav` only writes a file.
+
+The library itself is installed as `/usr/lib/libspeakjet.a` with its header in
+`/usr/include`, so a Stella build with AtariVox audio support can link it;
+nothing in the current emulator binary uses it yet. See
+[`lib/speakjet/README.md`](lib/speakjet/README.md) for the API, the provenance
+(v0.5.10, MIT, by Andrew Davie) and
+`app/speakjet/build-standalone.sh`, which builds `sjplay` for the console
+(`bin/speakjet/armhf/sjplay`) without the firmware toolchain.
 
 ---
 

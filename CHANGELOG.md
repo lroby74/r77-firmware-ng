@@ -2,8 +2,9 @@
 
 # Unreleased
 
- * Add `libspeakjet` (SpeakJet / AtariVox speech synthesis) and the `sjwav` tool
-   that renders SpeakJet codes to a 48 kHz WAV on the console.
+ * Add `libspeakjet` (SpeakJet / AtariVox speech synthesis) with two tools:
+   `sjplay`, which speaks the codes on the console through ALSA, and `sjwav`,
+   which renders them to a 48 kHz WAV.
 
 # 6.6.0
 

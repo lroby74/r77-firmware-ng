@@ -64,18 +64,58 @@ The byte order is what an Atari 2600 would send to the cartridge. Codes come
 from the upstream project's `tools/text2speakjet` (English text to codes) or
 from the tables in the SpeakJet manual.
 
-## `sjwav`
+## The tools in `app/speakjet/`
 
-The small program in `app/speakjet/` renders a list of codes to a 16 bit mono
-48 kHz WAV, which is the easy way to hear the result on the console:
+Two small programs, both installed in `/usr/bin` of the image:
+
+* **`sjplay`** — synthesizes the codes and plays them on the console's speaker
+  through ALSA. It loads `libasound.so.2` with `dlopen()` at run time, so it is
+  not linked against ALSA and does not need alsa-lib headers to build; the
+  library is already in the firmware image (built by `lib/alsa`, the same one
+  Stella uses).
+* **`sjwav`** — renders the codes to a 16 bit mono 48 kHz WAV file, without
+  touching the sound card. Useful when Stella is running, or to get the audio
+  off the console.
 
 ```
+sjplay 183 7 159 146 164 4                    # speak
+echo "183, 7, 159, 146, 164, 4" | sjplay      # codes on stdin
+sjplay -l                                     # sound names 128-254
+sjplay -d plughw:0,0 183 7 159 146 164 4      # pick the ALSA device
+sjplay -o /tmp/phrase.wav 183 7 159 146 164 4 # WAV instead of playback
+sjplay -r 183 7 159 146 164 4 > phrase.pcm    # raw S16_LE mono on stdout
+
 sjwav -o /tmp/phrase.wav 183 7 159 146 164 4
-echo "183, 7, 159, 146, 164, 4" | sjwav -o /tmp/phrase.wav
-sjwav -b -o /tmp/phrase.wav < phrase.bin     # raw bytes from stdin
+sjwav -b -o /tmp/phrase.wav < phrase.bin      # raw bytes from stdin
 aplay /tmp/phrase.wav
 ```
 
-It lives in `app/speakjet/`: `sjwav.c` (command line front end) and
-`render.c`/`render.h` (renders a whole phrase to PCM), both taken from the
-upstream project's tools.
+Both accept codes as decimal numbers, comma or space separated, and also the
+`.byte 183, 7, $FF` form that `text2speakjet` prints, so its output can be
+pasted straight in. Byte 255 is the end-of-phrase marker and is ignored.
+
+`sjwav.c` and `render.c`/`render.h` come from the upstream project's tools;
+`sjplay.c` and `play.c`/`play.h` are this firmware's own.
+
+## Standalone binaries
+
+`app/speakjet/build-standalone.sh` builds `sjplay` with `zig cc`
+(`pip install ziglang`), which knows how to target `arm-linux-gnueabihf` with
+the glibc 2.33 stubs of the console, so no firmware toolchain is needed:
+
+```
+./app/speakjet/build-standalone.sh            # all targets
+./app/speakjet/build-standalone.sh armhf      # one target
+```
+
+Output goes to `bin/speakjet/<target>/sjplay`:
+
+| Target | What it is |
+|---|---|
+| `x86_64` | host build, to try the synthesis on a PC |
+| `armhf` | console: ARM EABI5 hard-float, dynamic, needs only glibc ≤ 2.33, `libm` and `libdl`, all already in the image |
+| `armhf-static` | console: static musl, no dependencies, but without a dynamic loader it cannot `dlopen` ALSA, so only `-o` and `-r` work |
+
+The rendering is bit-identical between compilers: the WAV produced by the gcc
+build and by the zig/clang build compare equal byte for byte, which is what
+`-ffp-contract=off` is there for.

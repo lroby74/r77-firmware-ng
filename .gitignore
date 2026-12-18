@@ -9,3 +9,5 @@ zconf.h
 /lib/speakjet/*.o
 /lib/speakjet/libspeakjet.a
 /app/speakjet/sjwav
+/app/speakjet/sjplay
+/bin/speakjet/
