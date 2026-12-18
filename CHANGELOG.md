@@ -5,6 +5,14 @@
  * Add `libspeakjet` (SpeakJet / AtariVox speech synthesis) with two tools:
    `sjplay`, which speaks the codes on the console through ALSA, and `sjwav`,
    which renders them to a 48 kHz WAV.
+ * `tools/qemu/install.sh`: builds `qemu-arm` (QEMU 9.2, linux-user, ARM only)
+   from source into `toolchain/qemu/`, because this sandbox cannot reach the
+   Debian mirrors and every prebuilt QEMU package on npm/pypi is a stub or
+   ships only system emulators. glib and pcre2 are built here too, and libffi
+   is replaced by a stub (QEMU user-mode never uses GObject closures).
+   `get-rootfs.sh` fetches an armhf glibc for the dynamic binaries,
+   `run-arm.sh` runs one, `self-test.sh` proves it: the ARM build of `sjplay`
+   renders a WAV byte-identical to the x86_64 one.
  * `tools/arm-toolchain/install.sh`: installs an ARM toolchain for this
    firmware out of zig (no downloads beyond the `ziglang` package), enough to
    build libspeakjet, zlib, libpng, SDL2, the SpeakJet tools and Stella for the

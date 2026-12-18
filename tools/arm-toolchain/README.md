@@ -81,6 +81,11 @@ console.
   vera; per rifare Stella, le librerie e i tool SpeakJet basta questa.
 * **`strip`**: non esiste uno strip per ARM in casa; il debug viene già tolto al
   link, quindi il passo `$(STRIP)` del firmware è un no-op che lo dice.
-* **Esecuzione**: qui non c'è qemu, quindi il binario è verificato con
-  `readelf`/`nm` (architettura, ABI, versioni glibc, simboli) ma non eseguito.
-  La prova vera è la console.
+* **Esecuzione dei binari dinamici**: con `tools/qemu/` i binari ARM si possono
+  eseguire sulla macchina che compila. I statici funzionano subito; quelli
+  dinamici (Stella compresa) hanno bisogno di una libc armhf in
+  `toolchain/rootfs-armhf` e con quella disponibile qui (glibc 2.19) Stella
+  arriva al caricamento dei simboli e poi muore in `ld.so`: il dettaglio è in
+  `tools/qemu/README.md`, sezione "Limiti". Sugli altri binari la verifica è
+  `readelf`/`nm` (architettura, ABI, versioni glibc, simboli); la prova vera
+  resta la console.
