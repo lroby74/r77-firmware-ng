@@ -458,16 +458,24 @@ firmware toolchain.
 
 L'altro emulatore Atari 2600 in circolazione, quello scritto in Go, si compila
 per armhf con [`tools/gopher2600/build.sh`](tools/gopher2600/build.sh) e ne esce
-un ELF valido (22,3 MB, hard-float, glibc 2.17). Non è però un secondo emulatore
-utilizzabile sulla console: Gopher2600 disegna con **OpenGL desktop** (3.2 core,
-o 2.1 con il build tag `gl21`) e la Mali400 di questa macchina ha solo **OpenGL
-ES 2.0**. Sotto `qemu-arm` il binario gira — la modalità `HEADLESS`, quella dei
-test di regressione, risponde ai comandi del debugger — ma la modalità con la
-finestra no.
+un ELF valido (22,3 MB, hard-float, glibc 2.17). Con `--gl21` lo script compila
+anche [gl4es](https://github.com/ptitSeb/gl4es) e produce una seconda variante,
+`gopher2600-gl21`, che disegna in **OpenGL 2.1** con `imgui_impl_opengl2`: è
+gl4es a tradurre quelle chiamate in **OpenGL ES 2.0**, l'unica API accelerata
+che la Mali400 di questa macchina offre. Il contesto lo crea SDL con il driver
+`mali-fbdev` del fork in `lib/sdl2/sdl2`, e una piccola patch fa chiedere a SDL
+il profilo ES (`GOPHER2600_GLES=1`).
 
-Quindi Stella resta l'emulatore del firmware. La ricetta, i tre ostacoli veri
-(stub GLX, patch a go-sdl2, `-z now` di zig) e cosa servirebbe per andare oltre
-(`gl4es`) sono in [`tools/gopher2600/README.md`](tools/gopher2600/README.md).
+Stella resta comunque l'emulatore del firmware: la variante `gl21` **non è mai
+stata vista disegnare un frame**, perché qui non c'è né GPU né GLES — quello che
+è verificato è la compilazione, il link e la catena (Gopher2600 → gl4es →
+EGL/GLES2 di SDL → Mali). Sotto `qemu-arm` gira solo la parte non grafica: la
+modalità `HEADLESS`, quella dei test di regressione, risponde ai comandi del
+debugger.
+
+La ricetta, i tre ostacoli veri (stub GLX, patch a go-sdl2, `-z now` di zig), la
+catena gl4es e cosa resta da provare sono in
+[`tools/gopher2600/README.md`](tools/gopher2600/README.md).
 
 ---
 

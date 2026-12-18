@@ -20,13 +20,28 @@
 #   pkgconf ........ costruito qui, perche' i .pc del prefisso non stanno in /usr
 #   libGL .......... stub: vedi gl-stub/, go-gl la vuole solo al link
 #
-# Il risultato va in bin/gopher2600/armhf/. Con --tgz lo impacchetta anche.
+# Il risultato va in bin/gopher2600/armhf/.
+#
+#   --tgz    impacchetta il binario (gopher2600-armhf.tar.gz + SHA256SUMS)
+#   --gl21   in piu': compila gl4es (OpenGL 2.1 -> OpenGL ES 2.0) e produce
+#            gopher2600-gl21, cioe' la variante fatta apposta per la Mali.
+#            Vedi "gl4es" in tools/gopher2600/README.md.
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TOPDIR="$(cd "$HERE/../.." && pwd)"
 WORK="${WORK:-$TOPDIR/toolchain/gopher2600}"
 OUT="${OUT:-$TOPDIR/bin/gopher2600/armhf}"
+
+MODE_TGZ=0
+MODE_GL21=0
+for a in "$@"; do
+  case "$a" in
+    --tgz) MODE_TGZ=1 ;;
+    --gl21) MODE_GL21=1 ;;
+    *) printf 'opzione sconosciuta: %s\n' "$a" >&2; exit 2 ;;
+  esac
+done
 
 # commit su cui e' tarata questa ricetta: con master che si muove, i replace di
 # go.mod (sotto) potrebbero non bastare piu'
@@ -188,6 +203,31 @@ export CGO_CFLAGS="-I$GL -I$SDLLIB/include"
 export CGO_LDFLAGS="-L$SDLLIB -L$GL/lib"
 go build -ldflags "-s -w" -o "$OUT/gopher2600" . || die "build fallita"
 
+# --- 8b. variante gl21: OpenGL 2.1 tradotto in OpenGL ES 2.0 da gl4es --------
+# Il binario principale (sopra) e' compilato con il renderer GL 3.2 core, che
+# sulla Mali non ha speranza. Con il tag `gl21` Gopher2600 usa imgui_impl_opengl2
+# (fixed function, GL 2.1): quella API gl4es la sa tradurre in GLES 2.0, che e'
+# l'unica cosa che la Mali400 sa fare. Il contesto pero' deve crearlo SDL, e per
+# questo la patch qui sotto fa chiedere a SDL un profilo OpenGL ES.
+if [ "$MODE_GL21" = 1 ]; then
+  say "gl4es (OpenGL 2.1 -> OpenGL ES 2.0)"
+  GL4ES="$TOPDIR/toolchain/gl4es"
+  [ -x "$GL4ES/lib/libGL.so.1" ] || "$HERE/build-gl4es.sh" >/dev/null
+  [ -x "$GL4ES/lib/libGL.so.1" ] || die "gl4es non compilato"
+
+  say "patch: contesto GLES 2.0 se GOPHER2600_GLES e' impostato"
+  python3 "$HERE/patch-gles2.py" "$SRC/gui/sdlimgui/platform.go"
+
+  say "go build -tags gl21"
+  (
+    export PKG_CONFIG_PATH="$GL4ES/lib/pkgconfig:$SDLLIB/pkgconfig"
+    export CGO_CFLAGS="-I$HERE/gl-stub -I$GL4ES/include -I$SDLLIB/include"
+    export CGO_LDFLAGS="-L$SDLLIB -L$GL4ES/lib"
+    go build -tags gl21 -ldflags "-s -w" -o "$OUT/gopher2600-gl21" . ||
+      die "build gl21 fallita"
+  )
+fi
+
 # --- 9. riepilogo ------------------------------------------------------------
 say "fatto"
 ls -l "$OUT/gopher2600"
@@ -196,8 +236,17 @@ readelf -dW "$OUT/gopher2600" | sed -n 's/.*Shared library: \[\(.*\)\]/   serve:
 printf '   glibc massima richiesta: %s\n' \
   "$(readelf -V "$OUT/gopher2600" | grep -oE 'GLIBC_2\.[0-9]+' | sort -uV | tail -1)"
 
-if [ "${1:-}" = "--tgz" ]; then
-  ( cd "$OUT" && tar czf gopher2600-armhf.tar.gz gopher2600 &&
+if [ "$MODE_GL21" = 1 ]; then
+  ls -l "$OUT/gopher2600-gl21"
+  readelf -dW "$OUT/gopher2600-gl21" |
+    sed -n 's/.*Shared library: \[\(libGL[^]]*\)\]/   gl21: usa \1 (gl4es)/p'
+  printf '   glibc massima richiesta: %s\n' \
+    "$(readelf -V "$OUT/gopher2600-gl21" | grep -oE 'GLIBC_2\.[0-9]+' | sort -uV | tail -1)"
+fi
+
+if [ "$MODE_TGZ" = 1 ]; then
+  if [ "$MODE_GL21" = 1 ]; then FILES="gopher2600 gopher2600-gl21"; else FILES="gopher2600"; fi
+  ( cd "$OUT" && tar czf gopher2600-armhf.tar.gz $FILES &&
     sha256sum gopher2600-armhf.tar.gz > SHA256SUMS )
   echo "   pacchetto: $OUT/gopher2600-armhf.tar.gz"
 fi

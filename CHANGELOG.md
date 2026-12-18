@@ -12,6 +12,18 @@
    format headers that `go-gl` insists on at compile time, patches go-sdl2
    against the firmware's SDL 2.0.9 fork, and rewrites four `go.mod` replaces
    because `proxy.golang.org` is unreachable here.
+ * `tools/gopher2600/build.sh --gl21`: builds [gl4es](https://github.com/ptitSeb/gl4es)
+   for armhf (`NOX11` + `GLX_STUBS`) and a second Gopher2600 binary,
+   `gopher2600-gl21`, compiled with the `gl21` tag so that imgui renders with
+   `imgui_impl_opengl2` (OpenGL 2.1, fixed function) instead of 3.2 core.
+   gl4es translates those calls to **OpenGL ES 2.0**, the only accelerated API
+   the Mali400 has. The context is created by SDL itself (`mali-fbdev` driver
+   of the fork in `lib/sdl2/sdl2`, which loads EGL and is commented "OpenGL ES
+   is the law here"), so `patch-gles2.py` makes Gopher2600 ask for an ES profile
+   when `GOPHER2600_GLES` is set. What is *verified* is the build, the link (the
+   `gl21` binary imports exactly one function from `libGL`, `glXGetProcAddress`)
+   and every link of the chain; what is *not* verified is a single frame on
+   screen, because this sandbox has neither a GPU nor libEGL.
  * Add `libspeakjet` (SpeakJet / AtariVox speech synthesis) with two tools:
    `sjplay`, which speaks the codes on the console through ALSA, and `sjwav`,
    which renders them to a 48 kHz WAV.
