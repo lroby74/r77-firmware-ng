@@ -549,8 +549,9 @@ files.
 * **Hyperkin**, for publishing the original source drop.
 * **[Claude Code](https://claude.com/claude-code) (Max plan), used inside VS
   Code**, which wrote the code in this fork.
+* SpeakJet — [Andrew Davie](https://github.com/andrew-davie/SpeakJet), emulation library modelling the Magnevation SpeakJet chip, MIT licence.
 
-Licensing follows the upstream projects; Stella is GPL v2.
+Licensing follows the upstream projects; Stella is GPL v2, SpeakJet is MIT.
 
 ### Source code
 
