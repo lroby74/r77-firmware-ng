@@ -12,5 +12,6 @@ zconf.h
 /app/speakjet/sjplay
 /bin/speakjet/
 
-# Cartella di consegna (zip per il download), non fa parte del firmware
-/ROBERTO/
+# Copia comoda dello zip di consegna nella radice: quella versionata sta in
+# ROBERTO/ (vedi il LEGGIMI dentro l'archivio), questa e' solo per il viewer.
+/r77-firmware-ng-speakjet-src.zip
