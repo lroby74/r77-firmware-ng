@@ -1,0 +1,27 @@
+#!/bin/sh
+#
+# Avvia Gopher2600 sulla Mali400: renderer OpenGL 2.1 (imgui_impl_opengl2)
+# tradotto in OpenGL ES 2.0 da gl4es.
+#
+#   gopher2600-gl4es                      # interfaccia grafica
+#   gopher2600-gl4es ROM.bin              # con una ROM
+#   gopher2600-gl4es -help                # opzioni di Gopher2600
+#
+# Se qualcosa non va, quasi sempre e' uno di questi tre:
+#
+#  * gl4es non trova la GLES:   LIBGL_EGL=/usr/lib/libEGL.so.1
+#                               LIBGL_GLES=/usr/lib/libGLESv2.so.2
+#  * SDL non apre il video:     SDL_VIDEODRIVER=mali   (default qui sotto)
+#  * la finestra non si crea:   Gopher2600 chiede SDL_WINDOW_HIDDEN, il driver
+#                               mali-fbdev potrebbe non gradirlo (vedi
+#                               gui/sdlimgui/platform.go)
+#
+# Gopher2600 e' rumoroso per scelta: le sue righe di log dicono quale passo
+# e' andato storto, quindi vale la pena leggerle prima di cambiare qualcosa.
+
+GOPHER2600_GLES=1
+SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-mali}"
+LD_LIBRARY_PATH="/usr/lib/gopher2600${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export GOPHER2600_GLES SDL_VIDEODRIVER LD_LIBRARY_PATH
+
+exec /usr/bin/gopher2600-gl21 "$@"

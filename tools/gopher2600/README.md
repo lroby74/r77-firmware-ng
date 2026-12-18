@@ -231,6 +231,49 @@ senso: il binario principale linka il nostro stub proprio per dimostrare che il
 problema non è la compilazione ma l'API grafica. La variante `gl21` invece la
 `libGL` ce l'ha, ed è gl4es.
 
+## Dentro il firmware (la uImage)
+
+Una precisazione, perché la parola "uImage" si presta a confusione: in questo
+progetto la uImage **è il firmware intero**. Il kernel 3.4.113 la costruisce con
+`CONFIG_INITRAMFS_SOURCE="./rootfs.cpio.lzma"`, quindi si porta dentro il
+rootfs: Stella, busybox, dropbear, le librerie. Non è un file di Stella né di
+Gopher2600 — cambiare emulatore significa cambiare il contenuto dell'initramfs.
+
+Per questo esiste `app/gopher2600/Makefile`: quando i binari sono in
+`bin/gopher2600/armhf/`, un normale `make` li mette nel rootfs e da lì nella
+uImage:
+
+```bash
+./tools/gopher2600/build.sh --gl21     # una volta (qui o su un'altra macchina)
+make                                   # uImage + sdcard.img con dentro:
+#   /usr/bin/gopher2600                renderer GL 3.2 core
+#   /usr/bin/gopher2600-gl21           renderer GL 2.1 via gl4es
+#   /usr/lib/gopher2600/libGL.so.1     gl4es (NOX11 + GLX_STUBS)
+#   /usr/bin/gopher2600-gl4es          wrapper: GOPHER2600_GLES=1 + LD_LIBRARY_PATH
+```
+
+Se i binari non ci sono il passo si salta e la build resta quella di sempre:
+non scarica niente e non chiede Go. Per questo `make app/gopher2600/install`
+sta in `install:` e non in `all:` come dipendenza obbligatoria.
+
+**La uImage non è stata costruita qui**, e non per pigrizia. La build del kernel
+ha bisogno di un `arm-none-linux-gnueabihf-gcc` vero — Kbuild 3.4 non conosce
+clang, e la toolchain di questo repository (quella di Stella) è zig/clang — e
+servono `cpio`, `mkimage`, `mtools`, `sfdisk`, `dtc`. In questo sandbox non ci
+sono e non si possono installare: niente apt, mirror Debian irraggiungibili.
+Il tentativo, per la cronaca:
+
+```
+$ make kernel/armbian-linux/compile
+make[2]: arm-none-linux-gnueabihf-gcc: No such file or directory
+make[4]: *** [scripts/Makefile.build:308: scripts/mod/empty.o] Error 127
+make[3]: *** [scripts/Makefile.build:443: scripts/mod] Error 2
+```
+
+Quindi: la uImage la produce `make` su una macchina con il toolchain del
+firmware. Qui si producono i pezzi che ci finiscono dentro, e si documenta come
+provarli.
+
 ## Cosa resta da fare
 
 1. **Provare `gopher2600-gl21` su una console** (`GOPHER2600_GLES=1`), con i

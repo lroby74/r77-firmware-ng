@@ -2,6 +2,16 @@
 
 # Unreleased
 
+ * `app/gopher2600/`: when `bin/gopher2600/armhf/` holds the binaries built by
+   `tools/gopher2600/build.sh --gl21`, a plain `make` now installs them into the
+   rootfs -- `gopher2600`, `gopher2600-gl21`, gl4es' `libGL.so.1` under
+   `/usr/lib/gopher2600/`, and a `gopher2600-gl4es` wrapper that sets
+   `GOPHER2600_GLES=1` and `LD_LIBRARY_PATH`. If they are not there the step
+   skips silently, so the ordinary firmware build neither downloads nor needs
+   Go. This also documents what a `uImage` in this project actually is: the
+   kernel 3.4.113 with `CONFIG_INITRAMFS_SOURCE="./rootfs.cpio.lzma"`, i.e. the
+   whole rootfs baked in, which is why the emulator has to be placed in the
+   rootfs to end up in the image.
  * `tools/gopher2600/build.sh`: cross-compiles **Gopher2600** (the Go Atari
    2600 emulator, with AtariVox/SpeakJet support) for armhf, next to Stella.
    The result is an honest one: a valid ARM binary (22.3 MB, hard-float,

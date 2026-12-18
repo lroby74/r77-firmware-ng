@@ -9,6 +9,7 @@ include ./app/stella/Makefile
 include ./kernel/armbian-linux/Makefile
 include ./app/dumper/Makefile
 include ./app/speakjet/Makefile
+include ./app/gopher2600/Makefile
 include ./app/expandfs/Makefile
 include ./app/fbmsg/Makefile
 include ./app/dropbear/Makefile
@@ -54,6 +55,7 @@ clean:
 	make app/stella/clean
 	make app/dumper/clean
 	make app/speakjet/clean
+	make app/gopher2600/clean
 	make app/expandfs/clean
 	make kernel/armbian-linux/clean
 
@@ -71,6 +73,7 @@ distclean:
 	make app/stella/distclean
 	make app/dumper/distclean
 	make app/speakjet/distclean
+	make app/gopher2600/clean
 	make app/expandfs/distclean
 	make app/dropbear/distclean
 	make app/sftpserver/distclean
@@ -91,6 +94,7 @@ install:
 	make app/stella/install
 	make app/dumper/install
 	make app/speakjet/install
+	make app/gopher2600/install
 	make app/expandfs/install
 	make kernel/armbian-linux/install
 
