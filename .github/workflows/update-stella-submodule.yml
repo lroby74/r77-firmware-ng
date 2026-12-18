@@ -1,0 +1,19 @@
+name: Update Stella submodule
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update submodule and README, then remove this workflow
+        run: |
+          git config user.name "lroby74"
+          git config user.email "lroby74@users.noreply.github.com"
+          git update-index --cacheinfo 160000,ba78982d2569686e2a342332b0ac69994206b0ed,app/stella/stella
+          sed -i 's/8da10ba/ba78982/g' README.md
+          rm .github/workflows/update-stella-submodule.yml
+          git add -A
+          git commit -m "Update Stella submodule to ba78982 (AtariVox / SpeakJet, v7.0-AtariVox)"
+          git push
