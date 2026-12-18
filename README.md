@@ -694,7 +694,9 @@ below (sysroot, patched `pthread.h`, static libstdc++, `__isoc23_strtoul`,
 `arc4random`) are needed. It does not build the kernel or u-boot — those still
 want a real GNU ARM toolchain; see
 [`tools/arm-toolchain/README.md`](tools/arm-toolchain/README.md) for what it
-covers and what it does not.
+covers and what it does not. `tools/qemu/install.sh` adds `qemu-arm` built from
+source, so those ARM binaries can also be *run* on the machine that compiles
+them: [`tools/qemu/README.md`](tools/qemu/README.md).
 
 **1. GCC 13 or newer is required.** Stella 7.0 uses `using enum`, a C++20
 feature the shipped GCC 10 does not implement, and `ostringstream::view()`,

@@ -112,22 +112,24 @@ una libc piu' vecchia di quella della console (2.33) non e' un problema.
 
 ## Limiti, detti chiaramente
 
-* **`out/rootfs/usr/bin/stella` (dinamico, glibc 2.33) non parte** sotto
-  qemu-arm con il rootfs 2.19: arriva in fondo al caricamento dei simboli e
-  muore con `SIGSEGV  (si_code=2, si_addr=0x145b8)`, un indirizzo dentro il
-  segmento di sola lettura del programma. Non dipende dalle opzioni di
-  compilazione (`-O0` e `-O2` si comportano uguale), ne' dalla CPU emulata
-  (`-cpu any|cortex-a7|a15|max`), ne' dalla versione di glibc con cui e' stato
-  linkato (2.17 o 2.33): un programma piccolo con libm e libdl nello stesso
-  rootfs parte, quindi il problema e' nell'incontro fra questo `ld.so` e i
-  binari prodotti da zig, non nel firmware. La strada per togliere il dubbio
-  del tutto e' una Stella statica (musl): servirebbe ricostruire SDL2, libpng
-  e zlib con `-target arm-linux-musleabihf -static` e rifare il link.
-* Per la stessa ragione i **binari dinamici** del firmware (Stella compresa)
-  qui si possono ispezionare ma non ancora eseguire; quelli statici si'.
-* Il rootfs e' glibc 2.19, la console ha 2.33: l'emulazione non dice niente
+* **`out/rootfs/usr/bin/stella` (dinamico) non parte ancora.** Il difetto sta
+  in `ld.so`: la rilocazione dei binari prodotti da zig (che linka con
+  `BIND_NOW`, cioe' full RELRO) muore con `SIGSEGV` in `_dl_relocate_object`.
+  Il rimedio l'abbiamo trovato: basta `-Wl,-z,lazy`. Ricompilato cosi',
+  `sjplay` parte e stampa i fonemi, mentre la stessa Stella rilinkata arriva
+  a `relocation processing: …/libz.so.1` e cade li': **anche le librerie
+  condivise del firmware (zlib, libpng, SDL2) sono linkate da zig con
+  `BIND_NOW`**, quindi per una Stella completa vanno rifatte tutte con
+  `-z lazy`. Non l'abbiamo fatto perche' e' un binario di prova, non quello
+  che va sulla console: li' l'`ld.so` e' glibc 2.33 e il full RELRO e' la
+  scelta giusta.
+* **Il rootfs e' glibc 2.19**, la console ha 2.33: l'emulazione non dice niente
   su SDL2, ALSA, joystick e driver video della console, che restano da provare
   sull'hardware.
+* L'emulatore e' `qemu-arm` (user-mode), non `qemu-system-arm`: non c'e' nessun
+  kernel o macchina da avviare, si esegue solo un eseguibile. Per far girare
+  l'immagine completa del firmware servirebbe QEMU di sistema, cioe' un'altra
+  build (`--target-list=arm-softmmu`) con pixman e senza `--disable-system`.
 
 ## Riferimenti
 
