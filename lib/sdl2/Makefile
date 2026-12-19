@@ -16,6 +16,7 @@ ifeq (,$(wildcard $(SDL2_MAKEFILE)))
 		--disable-video-wayland \
 		--disable-arts \
 		--disable-nas \
+		--disable-dbus \
 		--disable-pulseaudio
 endif
 	make -j$(CORES) -C$(SDL2_WORKDIR) V=$(VERBOSE)

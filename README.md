@@ -622,6 +622,16 @@ compile it, run it, and be proved wrong by a console sitting on the desk.
 
 ## Building
 
+**One shot:** `./build.sh` — works both from
+`git clone --recurse-submodules https://github.com/lroby74/r77-firmware-ng`
+and from GitHub's **Download ZIP** (the ZIP contains no submodule contents;
+the script fetches every submodule at its pinned commit, downloads the two
+Arm toolchains below with checksum verification, and runs `make`).
+Host prerequisites (Debian/Ubuntu):
+`sudo apt install build-essential git curl xz-utils autoconf automake libtool device-tree-compiler mtools fdisk cpio u-boot-tools python3`.
+The result is `out/uImage`, byte-identical to the release when built from
+the release tag.
+
 The upstream build instructions still apply, but **building Stella 7.0 for this
 console needs five things that nothing tells you about**, plus the compiler
 being newer than the one this firmware normally uses. They are listed first,
