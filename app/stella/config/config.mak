@@ -8,14 +8,14 @@
 #  * 7.0 moved its tree: src/unix -> src/os/unix, and third-party code now
 #    lives under src/lib. The paths below follow that.
 
-CXX := arm-none-linux-gnueabihf-c++
+CXX := $(GCC13_TOOLCHAIN)/bin/arm-none-linux-gnueabihf-c++ --sysroot=$(OLD_SYSROOT)
 CXXFLAGS := $(CFLAGS_HP)
-LD :=  arm-none-linux-gnueabihf-c++
+LD :=  $(GCC13_TOOLCHAIN)/bin/arm-none-linux-gnueabihf-c++ --sysroot=$(OLD_SYSROOT)
 LDFLAGS := -march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4
-LIBS +=  -L$(BUILDDIR)/lib -lSDL2 -lpng -lz -pthread
-RANLIB := arm-none-linux-gnueabihf-ranlib
+LIBS +=  -L$(BUILDDIR)/lib -lSDL2 -lpng -lz -pthread -lm $(TOPDIR)/app/stella/glibc-shim.o
+RANLIB := $(GCC13_TOOLCHAIN)/bin/arm-none-linux-gnueabihf-ranlib
 INSTALL := install
-AR := arm-none-linux-gnueabihf-ar cru
+AR := $(GCC13_TOOLCHAIN)/bin/arm-none-linux-gnueabihf-ar cru
 MKDIR := mkdir -p
 ECHO := printf
 CAT := cat
@@ -42,6 +42,8 @@ HAVE_GCC = 1
 INCLUDES += -I$(BUILDDIR)/include -I/$(BUILDDIR)/include/SDL2 -Isrc/emucore -Isrc/common -Isrc/common/tv_filters -Isrc/gui -Isrc/emucore/tia -Isrc/emucore/tia/frame-manager -Isrc/emucore/elf -Isrc/os/unix -Isrc/os/unix/r77 -Isrc/lib/json -Isrc/common/repository/sqlite -Isrc/lib/sqlite -Isrc/lib/nanojpeg -Isrc/lib/tinyexif -I/usr/local/include/SDL2 -D_THREAD_SAFE
 OBJS +=
 DEFINES +=  -DUNIX -DBSPF_UNIX -DRETRON77 -DSOUND_SUPPORT -DJOYSTICK_SUPPORT -DSDL_SUPPORT -DGUI_SUPPORT -DIMAGE_SUPPORT -DZIP_SUPPORT
-LDFLAGS +=
+LDFLAGS += -static-libstdc++ -static-libgcc -Wl,--build-id=none
 
 CXX_UPDATE_DEP_FLAG = -MMD -MF "$(*D)/$(DEPDIR)/$(*F).d" -MQ "$@" -MP
+
+CC := $(GCC13_TOOLCHAIN)/bin/arm-none-linux-gnueabihf-gcc --sysroot=$(OLD_SYSROOT)

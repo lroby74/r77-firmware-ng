@@ -3,7 +3,7 @@
 A firmware image for the Hyperkin RetroN 77 built around **Stella 7.0**, with a
 set of console-side additions that are not available anywhere else: a live
 overclock/underclock menu, an on-screen SoC temperature readout, a self-expanding
-SD card image, and three real emulation bugs fixed. **Update (18 december 2026): an emulated AtariVox / SpeakJet voice synthesizer is now included — see the [v7.0-AtariVox release](https://github.com/lroby74/r77-firmware-ng/releases/tag/v7.0-AtariVox) for the new files and notes.**
+SD card image, and three real emulation bugs fixed. **Update (19 december 2026): emulated AtariVox / SpeakJet voice is included, with automatic recognition and an Auto / Enabled / Disabled switch in the Commands menu — see the [v7.0-AtariVox-Auto release](https://github.com/lroby74/r77-firmware-ng/releases/tag/v7.0-AtariVox-Auto).**
 
 As far as we can tell this is the **first build of Stella 7.0 that runs on a
 RetroN 77**. Stella ships a RetroN 77 target, but it had evidently not been
@@ -559,7 +559,7 @@ This firmware ships **Stella**, which is GPL v2, so the source it was built from
 has to travel with it. It is in two places, either of which is complete:
 
 * **[lroby74/stella, branch `retron77-hd-70`](https://github.com/lroby74/stella/tree/retron77-hd-70)**
-  — commit `ba78982`, the exact tree this release was compiled from. Diffing it
+  — commit `a198d8b`, the exact tree this release was compiled from. Diffing it
   against upstream's `7.0` tag shows every change, and nothing else.
   The 6.7.1 release was built from branch
   [`retron77-hd`](https://github.com/lroby74/stella/tree/retron77-hd), commit
@@ -655,6 +655,14 @@ later.
 `strtoul` to `__isoc23_strtoul`, and 7.0 calls `arc4random`; neither exists in
 glibc 2.33. A dozen lines forwarding them to `strtoul` and `getrandom` are
 enough, linked in through `LIBS`.
+
+The build files now apply these steps automatically. Put the original GCC 10
+toolchain at `toolchain/toolchain`, its libc sysroot at
+`toolchain/sysroot-glibc`, and GCC 13 at `toolchain/gcc13` (or set
+`GCC13_TOOLCHAIN` and `OLD_SYSROOT` to their paths), then run plain `make`.
+The build is reproducible: timestamps and build identifiers are fixed, so a
+clean build from the published source produces the same `uImage` hash as the
+release when the same toolchains are used.
 
 **Verify the result before copying it to a card.** Two checks, both of which
 must pass, or the console shows a black screen and tells you nothing:

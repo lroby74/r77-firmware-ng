@@ -87,7 +87,7 @@ install:
 cpio:
 	rm -rf $(OUTDIR)/rootfs.cpio.lzma
 	cd $(ROOTFSDIR) && \
-	find . | cpio -H newc -o --owner root:root -F ../rootfs.cpio && \
+	find . -exec touch -h -d @$(SOURCE_DATE_EPOCH) {} + && find . | LC_ALL=C sort | cpio -H newc -o --owner root:root --reproducible -F ../rootfs.cpio && \
 	cd .. && \
 	lzma rootfs.cpio
 
