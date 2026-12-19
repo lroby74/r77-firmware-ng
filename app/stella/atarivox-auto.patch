@@ -1,0 +1,396 @@
+diff --git a/src/emucore/Console.cxx b/src/emucore/Console.cxx
+index 7b7b00be0..e6a8e5dc5 100644
+--- a/src/emucore/Console.cxx
++++ b/src/emucore/Console.cxx
+@@ -968,6 +968,15 @@ void Console::setControllers(string_view romMd5)
+     }
+ 
+ #if defined(RETRON77)
++    const bool atariVoxEmuEnabled =
++        ControllerDetector::atariVoxEmuEnabled(myProperties);
++    if(!atariVoxEmuEnabled)
++    {
++      if(leftType == Controller::Type::AtariVox)
++        leftType = Controller::Type::SaveKey;
++      if(rightType == Controller::Type::AtariVox)
++        rightType = Controller::Type::SaveKey;
++    }
+     // No real AtariVox can be plugged into a RetroN 77: emulate it on the
+     // right port (where Champ Games look for it) whenever that port would
+     // be a joystick or SaveKey. Nothing is lost: AtariVox contains the
+@@ -1006,7 +1015,7 @@ void Console::setControllers(string_view romMd5)
+     // AtariVox EEPROM+READY+speech) in the second, exactly like the
+     // manual configuration that worked. AtariVox in the P4 slot
+     // contains the same EEPROM as SaveKey, plus speech.
+-    if(!swappedPorts && leftType == Controller::Type::QuadTari &&
++    if(atariVoxEmuEnabled && !swappedPorts && leftType == Controller::Type::QuadTari &&
+        image != nullptr && size != 0 &&
+        ControllerDetector::hasSaveKeyCode(
+            image, size, Controller::Jack::Right))
+@@ -1042,7 +1051,7 @@ void Console::setControllers(string_view romMd5)
+     // is normalised to P2 = Joystick / P4 = AtariVox and kept
+     // multiplexed, never converted to a direct AtariVox (that is
+     // what killed P2 in build 4, even when forced by hand).
+-    if(!swappedPorts && leftType == Controller::Type::QuadTari &&
++    if(atariVoxEmuEnabled && !swappedPorts && leftType == Controller::Type::QuadTari &&
+        rightType == Controller::Type::QuadTari)
+     {
+       const string r1 = myProperties.get(PropType::Controller_Right1);
+@@ -1100,7 +1109,7 @@ void Console::setControllers(string_view romMd5)
+         image != nullptr && size != 0 &&
+         ControllerDetector::hasSaveKeyCode(
+             image, size, Controller::Jack::Right);
+-    if(!swappedPorts &&
++    if(atariVoxEmuEnabled && !swappedPorts &&
+        (joyWithSaveKeyCode ||
+         rightType == Controller::Type::SaveKey ||
+         quadTariJoySaveKey))
+@@ -1178,6 +1187,11 @@ unique_ptr<Controller> Console::getControllerPort(
+ {
+   unique_ptr<Controller> controller;
+ 
++#if defined(RETRON77)
++  if(type == Controller::Type::AtariVox &&
++     !ControllerDetector::atariVoxEmuEnabled(myProperties))
++    type = Controller::Type::SaveKey;
++#endif
+   if(type != Controller::Type::QuadTari)
+   {
+     myOSystem.eventHandler().defineKeyControllerMappings(type, port, myProperties);
+diff --git a/src/emucore/ControllerDetector.cxx b/src/emucore/ControllerDetector.cxx
+index c2f946a2a..7e5594777 100644
+--- a/src/emucore/ControllerDetector.cxx
++++ b/src/emucore/ControllerDetector.cxx
+@@ -680,6 +680,33 @@ bool ControllerDetector::hasSaveKeyCode(const ByteBuffer& image, size_t size,
+   return isProbablySaveKey(image, size, port);
+ }
+ 
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++bool ControllerDetector::atariVoxEmuEnabled(const Properties& properties)
++{
++  const string& mode = properties.get(PropType::Controller_AtariVoxEmu);
++  if(mode == "YES")
++    return true;
++  if(mode == "NO")
++    return false;
++
++  // AUTO (default): only positive evidence. A declared AtariVox in any
++  // controller slot covers DefProps titles and manual controller choices.
++  if(properties.get(PropType::Controller_Left) == "ATARIVOX" ||
++     properties.get(PropType::Controller_Right) == "ATARIVOX" ||
++     properties.get(PropType::Controller_Left1) == "ATARIVOX" ||
++     properties.get(PropType::Controller_Left2) == "ATARIVOX" ||
++     properties.get(PropType::Controller_Right1) == "ATARIVOX" ||
++     properties.get(PropType::Controller_Right2) == "ATARIVOX")
++    return true;
++
++  // Champ Games speech titles verified on hardware/Gopher2600 but not in
++  // DefProps. Exact MD5s only: other revisions stay off in AUTO and can
++  // be forced On per game, rather than guessing from SaveKey code.
++  const string& md5 = properties.get(PropType::Cart_MD5);
++  return md5 == "0d72f31841df661bca38fee9bade71ad" ||  // Wizard of Wor Arcade
++         md5 == "4255d358109e20d74050ba488915ecfe";    // Gorf Arcade v3
++}
++
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ bool ControllerDetector::isProbablySaveKey(const ByteBuffer& image, size_t size,
+                                            Controller::Jack port)
+diff --git a/src/emucore/ControllerDetector.hxx b/src/emucore/ControllerDetector.hxx
+index 5e714f60e..5a67432a6 100644
+--- a/src/emucore/ControllerDetector.hxx
++++ b/src/emucore/ControllerDetector.hxx
+@@ -21,6 +21,7 @@
+ class Settings;
+ 
+ #include "Control.hxx"
++#include "Props.hxx"
+ 
+ /**
+   Auto-detect controller type by matching determining pattern.
+@@ -76,6 +77,12 @@ class ControllerDetector
+     static bool hasSaveKeyCode(const ByteBuffer& image, size_t size,
+         const Controller::Jack port);
+ 
++    // RetroN 77 local addition: resolve Controller.AtariVoxEmu
++    // AUTO/YES/NO. AUTO is deliberately conservative: speech only for
++    // a declared AtariVox controller (including DefProps) or a known
++    // speech ROM MD5; generic SaveKey code is not evidence of speech.
++    static bool atariVoxEmuEnabled(const Properties& properties);
++
+   private:
+     /**
+       Detects the controller type at the given port.
+diff --git a/src/emucore/Props.cxx b/src/emucore/Props.cxx
+index 1a88d56c3..d7ce556df 100644
+--- a/src/emucore/Props.cxx
++++ b/src/emucore/Props.cxx
+@@ -86,6 +86,7 @@ void Properties::set(PropType key, string_view value)
+       case PropType::Controller_Right2:
+       case PropType::Controller_SwapPaddles:
+       case PropType::Controller_MouseAxis:
++      case PropType::Controller_AtariVoxEmu:
+       case PropType::Display_Format:
+       case PropType::Display_Phosphor:
+       {
+@@ -182,7 +183,8 @@ void Properties::print() const
+        << get(PropType::Display_VCenter)           << "|"
+        << get(PropType::Display_Phosphor)          << "|"
+        << get(PropType::Display_PPBlend)           << "|"
+-       << get(PropType::Bezel_Name)
++       << get(PropType::Bezel_Name)              << "|"
++       << get(PropType::Controller_AtariVoxEmu)
+        << '\n';
+ }
+ 
+@@ -243,7 +245,8 @@ void Properties::printHeader()
+        << "Display_VCenter|"
+        << "Display_Phosphor|"
+        << "Display_PPBlend|"
+-       << "Bezel_Name"
++       << "Bezel_Name|"
++       << "Controller_AtariVoxEmu"
+        << '\n';
+ }
+ 
+@@ -279,7 +282,8 @@ std::array<string, Properties::NUM_PROPS> Properties::ourDefaultProperties =
+   "0",      // Display.VCenter
+   "NO",     // Display.Phosphor
+   "0",      // Display.PPBlend
+-  ""        // Bezel.Name
++  "",       // Bezel.Name
++  "AUTO"    // Controller.AtariVoxEmu (RetroN 77 emulated SpeakJet, per game)
+ };
+ 
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+@@ -314,5 +318,6 @@ std::array<string, Properties::NUM_PROPS> Properties::ourPropertyNames =
+   "Display.VCenter",
+   "Display.Phosphor",
+   "Display.PPBlend",
+-  "Bezel.Name"
++  "Bezel.Name",
++  "Controller.AtariVoxEmu"
+ };
+diff --git a/src/emucore/Props.hxx b/src/emucore/Props.hxx
+index d2d8bef58..2785adb11 100644
+--- a/src/emucore/Props.hxx
++++ b/src/emucore/Props.hxx
+@@ -52,6 +52,7 @@ enum class PropType : uInt8 {
+   Display_Phosphor,
+   Display_PPBlend,
+   Bezel_Name,
++  Controller_AtariVoxEmu,
+   NumTypes
+ };
+ 
+diff --git a/src/emucore/PropsSet.cxx b/src/emucore/PropsSet.cxx
+index 85175c34c..df14f87f4 100644
+--- a/src/emucore/PropsSet.cxx
++++ b/src/emucore/PropsSet.cxx
+@@ -83,7 +83,7 @@ bool PropertiesSet::getMD5(string_view md5, Properties& properties,
+ 
+       if(cmp == 0)  // found it
+       {
+-        for(uInt8 p = 0; p < static_cast<uInt8>(PropType::NumTypes); ++p)
++        for(uInt8 p = 0; p < DefProps[0].size(); ++p)  // DefProps predates Controller.AtariVoxEmu
+           if(DefProps[i][p][0] != 0)
+             properties.set(PropType{p}, DefProps[i][p]);
+ 
+@@ -199,7 +199,7 @@ void PropertiesSet::print() const
+   for(uInt32 i = 0; i < DEF_PROPS_SIZE; ++i)
+   {
+     properties.setDefaults();
+-    for(uInt8 p = 0; p < static_cast<uInt8>(PropType::NumTypes); ++p)
++    for(uInt8 p = 0; p < DefProps[0].size(); ++p)  // DefProps predates Controller.AtariVoxEmu
+       if(DefProps[i][p][0] != 0)
+         properties.set(PropType{p}, DefProps[i][p]);
+ 
+diff --git a/src/emucore/QuadTari.cxx b/src/emucore/QuadTari.cxx
+index 533e4442a..69ed453d0 100644
+--- a/src/emucore/QuadTari.cxx
++++ b/src/emucore/QuadTari.cxx
+@@ -84,6 +84,11 @@ QuadTari::QuadTari(Jack jack, const OSystem& osystem, const System& system,
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ unique_ptr<Controller> QuadTari::addController(Controller::Type type, bool second)
+ {
++#if defined(RETRON77)
++  if(type == Controller::Type::AtariVox &&
++     !ControllerDetector::atariVoxEmuEnabled(myProperties))
++    type = Controller::Type::SaveKey;
++#endif
+   FSNode nvramfile = myOSystem.nvramDir();
+   const Controller::onMessageCallback callback = [&os = myOSystem]
+     (string_view msg) {
+diff --git a/src/gui/CommandDialog.cxx b/src/gui/CommandDialog.cxx
+index addca0654..4b8b0853f 100644
+--- a/src/gui/CommandDialog.cxx
++++ b/src/gui/CommandDialog.cxx
+@@ -16,6 +16,7 @@
+ //============================================================================
+ 
+ #include "Console.hxx"
++#include "PropsSet.hxx"
+ #include "PaletteHandler.hxx"
+ #include "TIA.hxx"
+ #include "Switches.hxx"
+@@ -72,6 +73,11 @@ CommandDialog::CommandDialog(OSystem& osystem, DialogContainer& parent)
+   myRightDiffButton = ADD_CD_BUTTON("", kRightDiffCmd,
+     Event::ConsoleRightDiffA, Event::ConsoleRightDiffB);
+   wid.push_back(myRightDiffButton);
++#if defined(RETRON77)
++  // Sixth row, first column was empty; window height is unchanged.
++  myAtariVoxButton = ADD_CD_BUTTON("", kAtariVoxCmd);
++  wid.push_back(myAtariVoxButton);
++#endif
+ 
+   // Column 2
+   xoffset += buttonWidth + HGAP;
+@@ -140,6 +146,13 @@ void CommandDialog::loadConfig()
+ #if defined(RETRON77)
+   myTempButton->setLabel(instance().frameBuffer().tempOverlayEnabled()
+                          ? "Temp On" : "Temp Off");
++  {
++    const string& vox = instance().console().properties().get(
++        PropType::Controller_AtariVoxEmu);
++    myAtariVoxButton->setLabel(vox == "YES" ? "AtariVox: Enabled" :
++                               vox == "NO"  ? "AtariVox: Disabled" :
++                                              "AtariVox: Auto");
++  }
+ #endif
+ }
+ 
+@@ -243,6 +256,23 @@ void CommandDialog::handleCommand(CommandSender* sender, int cmd,
+       instance().eventHandler().leaveMenuMode();
+       instance().frameBuffer().toggleTempOverlay();
+       break;
++
++    case kAtariVoxCmd:
++    {
++      Properties props = instance().console().properties();
++      const string& vox = props.get(PropType::Controller_AtariVoxEmu);
++      const string next = vox == "YES" ? "NO" :
++                          vox == "NO"  ? "AUTO" : "YES";
++      props.set(PropType::Controller_AtariVoxEmu, next);
++      instance().propSet().insert(props);
++      instance().saveConfig();
++      instance().console().setProperties(props);
++      instance().console().setControllers(props.get(PropType::Cart_MD5));
++      myAtariVoxButton->setLabel(next == "YES" ? "AtariVox: Enabled" :
++                                 next == "NO"  ? "AtariVox: Disabled" :
++                                                "AtariVox: Auto");
++      break;
++    }
+   #endif
+ 
+     default:
+diff --git a/src/gui/CommandDialog.hxx b/src/gui/CommandDialog.hxx
+index 391a2e140..9b0ed0f97 100644
+--- a/src/gui/CommandDialog.hxx
++++ b/src/gui/CommandDialog.hxx
+@@ -42,6 +42,9 @@ class CommandDialog : public Dialog
+     ButtonWidget* myColorButton{nullptr};
+     ButtonWidget* myLeftDiffButton{nullptr};
+     ButtonWidget* myRightDiffButton{nullptr};
++  #if defined(RETRON77)
++    ButtonWidget* myAtariVoxButton{nullptr};
++  #endif
+     // column 1
+     ButtonWidget* mySaveStateButton{nullptr};
+     ButtonWidget* myStateSlotButton{nullptr};
+@@ -74,7 +77,8 @@ class CommandDialog : public Dialog
+       kSoundCmd       = 'Csnd',
+       kReloadRomCmd   = 'Crom',
+       kExitCmd        = 'Clex',
+-      kTempCmd        = 'Ctmp'
++      kTempCmd        = 'Ctmp',
++      kAtariVoxCmd    = 'Cvox'
+     };
+ 
+   private:
+diff --git a/src/gui/MinUICommandDialog.cxx b/src/gui/MinUICommandDialog.cxx
+index 698bf6be8..4943ee6c8 100644
+--- a/src/gui/MinUICommandDialog.cxx
++++ b/src/gui/MinUICommandDialog.cxx
+@@ -16,6 +16,7 @@
+ //============================================================================
+ 
+ #include "Console.hxx"
++#include "PropsSet.hxx"
+ #include "TIA.hxx"
+ #include "Switches.hxx"
+ #include "Dialog.hxx"
+@@ -100,6 +101,15 @@ MinUICommandDialog::MinUICommandDialog(OSystem& osystem, DialogContainer& parent
+   wid.push_back(myUnwindButton);
+   bw = ADD_CD_BUTTON("Exit Game", kExitGameCmd);
+   wid.push_back(bw);
++#if defined(RETRON77)
++  // Seventh row: the two empty squares left of Close, used as one wide
++  // button so "AtariVox: Disabled" fits. No window resize; each press
++  // cycles Auto -> Enabled -> Disabled for this game.
++  myAtariVoxButton = new ButtonWidget(this, _font, HBORDER, yoffset,
++                                      2 * buttonWidth + HGAP, buttonHeight,
++                                      "", kAtariVoxCmd);
++  wid.push_back(myAtariVoxButton);
++#endif
+ 
+   // Column 3
+   xoffset += buttonWidth + HGAP;
+@@ -159,6 +169,12 @@ void MinUICommandDialog::loadConfig()
+ #if defined(RETRON77)
+   myTempButton->setLabel(instance().frameBuffer().tempOverlayEnabled()
+                          ? "Temp On" : "Temp Off");
++  {
++    const string& vox = instance().console().properties().get(
++        PropType::Controller_AtariVoxEmu);
++    myAtariVoxButton->setLabel(vox == "YES" ? "AtariVox: Enabled" :
++                               vox == "NO"  ? "AtariVox: Disabled" : "AtariVox: Auto");
++  }
+ #endif
+ }
+ 
+@@ -221,6 +237,22 @@ void MinUICommandDialog::handleCommand(CommandSender* sender, int cmd,
+       instance().eventHandler().leaveMenuMode();
+       instance().frameBuffer().toggleTempOverlay();
+       break;
++
++    case kAtariVoxCmd:
++    {
++      Properties props = instance().console().properties();
++      const string& vox = props.get(PropType::Controller_AtariVoxEmu);
++      const string next = vox == "YES" ? "NO" :
++                          vox == "NO"  ? "AUTO" : "YES";
++      props.set(PropType::Controller_AtariVoxEmu, next);
++      instance().propSet().insert(props);
++      instance().saveConfig();
++      instance().console().setProperties(props);
++      instance().console().setControllers(props.get(PropType::Cart_MD5));
++      myAtariVoxButton->setLabel(next == "YES" ? "AtariVox: Enabled" :
++                                 next == "NO"  ? "AtariVox: Disabled" : "AtariVox: Auto");
++      break;
++    }
+   #endif
+ 
+     // Column 2
+diff --git a/src/gui/MinUICommandDialog.hxx b/src/gui/MinUICommandDialog.hxx
+index 7fdf9d2b9..e7522cb1f 100644
+--- a/src/gui/MinUICommandDialog.hxx
++++ b/src/gui/MinUICommandDialog.hxx
+@@ -53,6 +53,9 @@ class MinUICommandDialog : public Dialog
+     ButtonWidget* myLoadStateButton{nullptr};
+     ButtonWidget* myRewindButton{nullptr};
+     ButtonWidget* myUnwindButton{nullptr};
++  #if defined(RETRON77)
++    ButtonWidget* myAtariVoxButton{nullptr};
++  #endif
+     // column 2
+     ButtonWidget* myTVFormatButton{nullptr};
+     ButtonWidget* myStretchButton{nullptr};
+@@ -84,7 +87,8 @@ class MinUICommandDialog : public Dialog
+       kSettings      = 'Cscn',
+       kFry           = 'Cfry',
+       kExitGameCmd   = 'Cext',
+-      kTempCmd       = 'Ctmp'
++      kTempCmd       = 'Ctmp',
++      kAtariVoxCmd   = 'Cvox'
+     };
+ 
+   private:
