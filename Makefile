@@ -86,6 +86,7 @@ install:
 
 cpio:
 	rm -rf $(OUTDIR)/rootfs.cpio.lzma
+	chmod 770 $(ROOTFSDIR)/etc/init.d/rcS $(ROOTFSDIR)/usr/share/udhcpc/default.script
 	cd $(ROOTFSDIR) && \
 	find . -exec touch -h -d @$(SOURCE_DATE_EPOCH) {} + && find . | LC_ALL=C sort | cpio -H newc -o --owner root:root --reproducible -F ../rootfs.cpio && \
 	cd .. && \
