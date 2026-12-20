@@ -1,0 +1,31 @@
+name: Temporary chmod build.sh
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - ".github/workflows/temp-chmod-build.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  chmod-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+      - name: Make build.sh executable and remove this workflow
+        run: |
+          chmod +x build.sh
+          git rm .github/workflows/temp-chmod-build.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add build.sh
+          git commit -m "Make build.sh executable"
+          git push origin HEAD:master
+          git tag -f v7.0-AtariVox-Auto HEAD
+          git push --force origin refs/tags/v7.0-AtariVox-Auto
