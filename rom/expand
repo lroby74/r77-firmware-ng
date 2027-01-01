@@ -1,9 +1,28 @@
-La presenza di questo file dice al firmware, al prossimo avvio, di estendere
-la partizione della microSD a tutta la scheda (FAT32, fino a 32 GB).
+This file tells the firmware, at the next start, to give the data the whole
+microSD card (FAT32, up to 32 GB).
 
-Il contenuto della scheda viene messo in RAM, la partizione viene rifatta e il
-contenuto riscritto. Finito, questo file sparisce da solo e in sys/ compare
-expand.log con lo spazio risultante.
+Everything on the card is copied to a new partition that fills the free space and
+compared with the original; only then does the new partition take the place of the
+old one. If the power goes in the meantime nothing is lost: it starts again at the
+next power-on. When it is done this file disappears by itself, and sys/expand.log
+says how it went. After three attempts that did not reach the end it is not tried
+again, and this file becomes "expand.failed".
 
-Per rifarlo (per esempio su una scheda piu' capiente) basta ricreare un file
-chiamato "expand" qui nella radice e togliere sys/.expanded.
+It is done once for each card. To move to a larger one, write the image on it,
+start the console so that the card is expanded, and then copy your files there.
+
+----------------------------------------------------------------------------------
+
+Questo file dice al firmware, al prossimo avvio, di dare ai dati tutta la microSD
+(FAT32, fino a 32 GB).
+
+Il contenuto della scheda viene copiato in una partizione nuova, che occupa lo
+spazio libero, e confrontato con l'originale; solo dopo quella nuova prende il
+posto della vecchia. Se intanto va via la corrente non si perde niente: si
+ricomincia alla prossima accensione. Finito, questo file sparisce da solo, e
+sys/expand.log dice com'e' andata. Dopo tre tentativi non arrivati in fondo non si
+ritenta piu', e questo file diventa "expand.failed".
+
+Si fa una volta per ogni scheda. Per passare a una scheda piu' grande si scrive
+li' l'immagine, si accende la console perche' la espanda, e poi ci si copiano i
+propri file.
