@@ -94,11 +94,21 @@ install:
 ROOTFS_PROGRAMS := usr/bin/stella usr/bin/dumper usr/bin/expandfs usr/bin/fbmsg \
 	bin/busybox bin/lima-memtester etc/init.d/rcS
 
+# What goes into the root file system straight from this tree. A ZIP, a clone and
+# another umask each give these files other modes, and that alone would make
+# another uImage: here they always get the same ones.
+ROOTFS_TREES := app/busybox/files lib/alsa/files
+
 cpio:
 	@for f in $(ROOTFS_PROGRAMS); do \
 		test -s $(ROOTFSDIR)/$$f || { echo "missing in the root file system: $$f" >&2; exit 1; }; \
 	done
 	rm -f $(OUTDIR)/rootfs.cpio $(OUTDIR)/rootfs.cpio.lzma
+	for t in $(ROOTFS_TREES); do \
+		( cd $$t && find . -type d ) | ( cd $(ROOTFSDIR) && xargs chmod 775 ) && \
+		( cd $$t && find . -type f ) | ( cd $(ROOTFSDIR) && xargs chmod 664 ) || exit 1; \
+	done
+	chmod 664 $(ROOTFSDIR)/usr/share/alsa/alsa.conf
 	chmod 770 $(ROOTFSDIR)/etc/init.d/rcS $(ROOTFSDIR)/usr/share/udhcpc/default.script
 	cd $(ROOTFSDIR) && \
 	find . -exec touch -h -d @$(SOURCE_DATE_EPOCH) {} + && find . | LC_ALL=C sort | cpio -H newc -o --owner root:root --reproducible -F ../rootfs.cpio && \

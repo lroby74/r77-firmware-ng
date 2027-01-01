@@ -7,6 +7,10 @@ set -eu
 umask 0007
 cd "$(dirname "$0")"
 
+# sfdisk is in /usr/sbin, which is not in the PATH of a normal user on Debian
+PATH="$PATH:/usr/sbin:/sbin"
+export PATH
+
 for t in make git curl tar xz autoconf automake libtoolize autoreconf \
          dtc mcopy sfdisk cpio mkimage python3; do
   command -v "$t" >/dev/null 2>&1 || {
