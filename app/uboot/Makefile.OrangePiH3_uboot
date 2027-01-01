@@ -1,6 +1,11 @@
 #VERSION:=OrangePiH3_uboot
 UBOOT_CONFIG:=orangepi_lite_defconfig
 
+# U-Boot brings its own libfdt, but its host tools look for the headers in the
+# system first: on a PC with libfdt-dev they find newer ones, and the build stops.
+# These come before the system's.
+UBOOT_HOST_INCLUDE = $(OUTDIR)/uboot-host-include
+
 uboot:
 	@echo "uboot config"
 
@@ -11,7 +16,11 @@ ifeq (,$(wildcard app/uboot/OrangePiH3_uboot/.config))
 	make -C app/uboot/OrangePiH3_uboot $(UBOOT_CONFIG)
 endif
 	@echo "Compiling uboot"
-	make -j$(CORES) -C app/uboot/OrangePiH3_uboot ARCH=$(ARCH) CROSS_COMPILE=${CROSS_COMPILE} V=$(VERBOSE)
+	@mkdir -p $(UBOOT_HOST_INCLUDE)
+	@for h in fdt.h libfdt.h libfdt_env.h; do \
+		ln -sf $(TOPDIR)/app/uboot/OrangePiH3_uboot/include/$$h $(UBOOT_HOST_INCLUDE)/$$h; \
+	done
+	make -j$(CORES) -C app/uboot/OrangePiH3_uboot ARCH=$(ARCH) CROSS_COMPILE=${CROSS_COMPILE} HOSTCC="gcc -I$(UBOOT_HOST_INCLUDE)" V=$(VERBOSE)
 	make app/uboot/install
 
 app/uboot/menuconfig:

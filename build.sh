@@ -39,7 +39,7 @@ fetch_sub() { # path url commit
 if [ -d .git ]; then
   git submodule update --init --recursive
 else
-  fetch_sub app/stella/stella https://github.com/lroby74/stella.git ba78982d2569686e2a342332b0ac69994206b0ed
+  fetch_sub app/stella/stella https://github.com/lroby74/stella.git d0e774511922a5958016b19585b8121c7cfb156d
   fetch_sub app/dropbear/dropbear https://github.com/mkj/dropbear.git 64bd345a5d11e159ac74d45bd009f98ff1a50cf9
   fetch_sub app/sftpserver/sftpserver https://github.com/ewxrjk/sftpserver.git f0f512941df983732088e5ebab454ad0466676a6
   fetch_sub lib/libump/libump https://github.com/linux-sunxi/libump.git ec0680628744f30b8fac35e41a7bd8e23e59c39f
@@ -52,7 +52,8 @@ fi
 mkdir -p toolchain/dl
 get_tc() { # file url sha256 destdir
   if [ ! -x "$4/bin/arm-none-linux-gnueabihf-gcc" ]; then
-    [ -f "toolchain/dl/$1" ] || curl -fL -o "toolchain/dl/$1" "$2"
+    # Under its own name only once it is complete
+    [ -f "toolchain/dl/$1" ] || { curl -fL -o "toolchain/dl/$1.part" "$2" && mv "toolchain/dl/$1.part" "toolchain/dl/$1"; }
     echo "$3  toolchain/dl/$1" | sha256sum -c -
     rm -rf toolchain/.extract && mkdir toolchain/.extract
     tar -xf "toolchain/dl/$1" -C toolchain/.extract --strip-components=1

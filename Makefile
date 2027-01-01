@@ -30,6 +30,7 @@ all:
 	make app/stella/compile
 	make app/dumper/compile
 	make app/expandfs/compile
+	make app/fbmsg/compile
 	make lima-memtester
 	make cpio
 	make kernel/armbian-linux/compile
@@ -49,6 +50,7 @@ clean:
 	make app/stella/clean
 	make app/dumper/clean
 	make app/expandfs/clean
+	make app/fbmsg/clean
 	make kernel/armbian-linux/clean
 
 distclean:
@@ -64,6 +66,7 @@ distclean:
 	make app/stella/distclean
 	make app/dumper/distclean
 	make app/expandfs/distclean
+	make app/fbmsg/distclean
 	make app/dropbear/distclean
 	make app/sftpserver/distclean
 	make kernel/armbian-linux/distclean
@@ -82,10 +85,20 @@ install:
 	make app/stella/install
 	make app/dumper/install
 	make app/expandfs/install
+	make app/fbmsg/install
 	make kernel/armbian-linux/install
 
+# The programs without which the first start goes wrong, or does not go at all. A
+# missing one gives no error anywhere: the image builds, and the message about
+# not turning the console off is simply never shown.
+ROOTFS_PROGRAMS := usr/bin/stella usr/bin/dumper usr/bin/expandfs usr/bin/fbmsg \
+	bin/busybox bin/lima-memtester etc/init.d/rcS
+
 cpio:
-	rm -rf $(OUTDIR)/rootfs.cpio.lzma
+	@for f in $(ROOTFS_PROGRAMS); do \
+		test -s $(ROOTFSDIR)/$$f || { echo "missing in the root file system: $$f" >&2; exit 1; }; \
+	done
+	rm -f $(OUTDIR)/rootfs.cpio $(OUTDIR)/rootfs.cpio.lzma
 	chmod 770 $(ROOTFSDIR)/etc/init.d/rcS $(ROOTFSDIR)/usr/share/udhcpc/default.script
 	cd $(ROOTFSDIR) && \
 	find . -exec touch -h -d @$(SOURCE_DATE_EPOCH) {} + && find . | LC_ALL=C sort | cpio -H newc -o --owner root:root --reproducible -F ../rootfs.cpio && \
@@ -96,11 +109,12 @@ lima-memtester:
 	install -m 0755 bin/lima-memtester $(ROOTFSDIR)/bin
 
 # Dimensione dell'immagine in MB. Deve solo contenere il payload: al primo
-# avvio rcS estende la partizione a tutta la microSD (vedi app/expandfs).
+# avvio rcS sposta i dati in una partizione che occupa il resto della microSD
+# (vedi app/expandfs).
 SDCARD_SIZE_MB ?= 48
 
 # La partizione parte a 1 MiB (LBA 2048): sotto ci stanno SPL e U-Boot, che
-# vengono scritti a 8 KiB. Cambiare questo valore rompe expandfs.
+# vengono scritti a 8 KiB.
 SDCARD_PART_OFFSET := 1M
 
 # Niente losetup/mount/sudo: la FAT si costruisce con mtools, che lavora
