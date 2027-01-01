@@ -3,7 +3,8 @@
 A firmware image for the Hyperkin RetroN 77 built around **Stella 7.0**, with a
 set of console-side additions that are not available anywhere else: a live
 overclock/underclock menu, an on-screen SoC temperature readout, a self-expanding
-SD card image, and three real emulation bugs fixed. **Update (19 december 2026): emulated AtariVox / SpeakJet voice is included, with automatic recognition and an Auto / Enabled / Disabled switch in the Commands menu — see the [v7.0-AtariVox-Auto release](https://github.com/lroby74/r77-firmware-ng/releases/tag/v7.0-AtariVox-Auto).**
+SD card image, an emulated AtariVox that speaks and keeps your high scores, and
+a number of real emulation bugs fixed.
 
 As far as we can tell this is the **first build of Stella 7.0 that runs on a
 RetroN 77**. Stella ships a RetroN 77 target, but it had evidently not been
@@ -32,23 +33,21 @@ is fine.
 
 **2. Put the card in the console and switch it on.**
 
-> ⚠️ **The screen stays black for about 30 seconds before anything appears.**
-> This is normal — the console is booting and getting ready. After that a
-> full-screen **DO NOT TURN OFF THE CONSOLE** message appears with a live file
-> counter while the card is expanded to its full size (FAT32, up to 32 GB).
-> The whole thing takes a minute or two.
+> ⚠️ **The screen stays black for a few seconds before anything appears.**
+> This is normal: the console is booting. After that a full-screen
+> **DO NOT TURN OFF THE CONSOLE** message appears, with a live file
+> counter, while your data move to a partition as large as the card (FAT32, up
+> to 32 GB). It takes about two minutes, and it happens only once.
 >
-> **Do not switch the console off during any of this**, black screen included.
-> The card is being reformatted; interrupting it leaves it unusable and you will
-> have to write the image again.
+> Let it finish. If the power does go in the meantime nothing is lost: the card
+> still starts as it was, and the work begins again at the next power-on (it is
+> tried three times).
 
 ### Which microSD card to use
 
-**1 GB minimum, 4-32 GB recommended, from a brand you recognise.** Below 1 GB is
-not supported: the self-expanding step reformats the card and, under 512 MiB,
-produces a filesystem that does not match what this image declares. The tiny
-card supplied with the console is one of those — it boots once, then black
-screen.
+**1 GB or more, 4-32 GB recommended, from a brand you recognise.** A card below
+about 600 MB, like the tiny one supplied with the console, is not expanded: it
+stays as the image makes it, with about 20 MB free for your games.
 
 A worn card also causes symptoms that look exactly like firmware bugs. If you
 see behaviour nobody else reports, try another card first.
@@ -90,7 +89,7 @@ without it the RetroN 77 target of Stella 7.0 does not compile at all.
 
 ### Emulation bugs fixed
 
-Three defects that affect what you actually see on screen. All three were
+Three defects that affect what you actually see on screen. The first two were
 verified by comparing detection results across a large ROM set before and after
 the change.
 
@@ -102,8 +101,11 @@ the change.
   so in games that support both, the QuadTari lost and two-player mode silently
   disappeared. The order is now reversed, and when a ROM asks for a QuadTari and
   also contains SaveKey code, the right port is configured as
-  `Joystick + SaveKey`. Measured across 78 ROMs: 17 changed behaviour,
-  61 were untouched.
+  `Joystick + SaveKey`. Without that, Stella 7.0 would put a SaveKey in both
+  sockets of the QuadTari, and the second player's joystick would be dead. Measured across 5,933 ROM
+  files: 45 of them get their second player this way (Galagon, Elevator Agent,
+  Lady Bug, Qyx, RobotWar, Spiders, Turbo, Tutankham, Wizard of Wor, Zoo Keeper
+  and rubyQ, in their various versions), and no other game changes.
 
 * **A joystick is no longer mistaken for a paddle in QuadTari games.**
   New in Stella 7.0: the emulator now works out what is plugged *into* the
@@ -127,7 +129,7 @@ the change.
 
 ### ROM launcher and menus
 
-Six things that were wrong on screen, and what happens now.
+Eight things that were wrong on screen, and what happens now.
 
 * **"Recently Played" and "Most Popular" kept disappearing.** They were there
   when you switched the console on, and gone later — which made it look like
@@ -157,6 +159,15 @@ Six things that were wrong on screen, and what happens now.
   been, the launcher said *"Image loading not supported"*, even though the
   picture files were on the card. Games inside ZIP files could not be opened
   either. Both work again.
+
+* **The launcher is quicker.** Each time you stopped at a game it went through the
+  whole folder with the game pictures, more than three thousand of them, to find
+  the right one; and to show a folder it asked the card about each of the games in
+  it, one by one, which takes long when there are many. Neither happens any more.
+
+* **An empty `games` folder could stop the launcher** before it showed anything,
+  depending on what was left in memory. It starts, and there is simply nothing in
+  the list yet.
 
 ### New: "OC settings" menu
 
@@ -190,6 +201,11 @@ These are the real steps in the kernel's frequency table, not arbitrary numbers.
   Mali-400 MP2 at up to 600 MHz. As with the DRAM, the voltage is not raised —
   all three vendor steps sit at 1.2 V, so above 456 the frequency goes up on
   its own.
+* **A CPU or GPU setting that freezes the console can be undone from the menu.**
+  The console always switches on at 1104 MHz or less, with the GPU at 252 MHz, and
+  goes no higher until the first game starts, even if *CPU in menus* is set to
+  *same as game*. Turn it off, take the cartridge out if there is one, turn it on,
+  and change the setting from the launcher.
 * **The DRAM clock is set by U-Boot, not by Linux.** Changing it rewrites the
   U-Boot SPL on the card (at the 8 KiB offset, with read-back verification) and
   takes effect on the next boot. All eight variants ship inside the image.
@@ -199,7 +215,11 @@ These are the real steps in the kernel's frequency table, not arbitrary numbers.
 > **Above 624 MHz the DRAM voltage is not raised.** An unstable memory clock does
 > not make things slow, it corrupts memory silently. Test it with the built-in
 > memory tester (create a file called `memtest` in the root of the card), not by
-> playing.
+> playing. As long as that file is there the console does nothing else: delete it
+> on a PC when you are done. If the memory cannot stand the clock at all, the
+> console does not start any more, and the card has to be written again on a PC.
+> That erases everything on it: copy what you want to keep first, such as the
+> `games` and `stella` folders and `sys/settings`.
 
 ### What to actually set
 
@@ -319,6 +339,49 @@ memory tester, confirm what your board tolerates, and then go back to 624 for
 playing. There is nothing to gain in a 2600 emulator from a faster memory clock,
 and a great deal to lose from a marginally unstable one.
 
+> **Before the boot code is written** the file is checked, and you are asked to
+> confirm. What gets written is read back from the card; if it is not right, what
+> was there before is put back. Should that fail too, the menu says
+> **"card error, leave it on"**: do not switch the console off, press OK and write
+> it again — as long as it is running there is still a way out.
+
+### New: an AtariVox that speaks
+
+The AtariVox is a speech synthesiser with a memory for high scores that goes in
+the right controller port. This firmware emulates all of it, voice included: the
+SpeakJet chip inside it is reproduced by
+[Andrew Davie's library](https://github.com/andrew-davie/SpeakJet). Nothing has
+to be connected to the console.
+
+The **AtariVox** entry in the Commands menu (rear **"4:3 / 16:9"** button) is
+remembered for each game:
+
+| Setting | What it does |
+|---|---|
+| **Auto** (default) | plugs the AtariVox into the games that are known to use it: *Wizard of Wor Arcade* and *Gorf Arcade* (the two releases we know; for others choose *Enabled*), and the ones Stella has in its own list, such as *Man Goes Down* |
+| **Enabled** | plugs it in, whatever the game. If the right port has paddles or something else that leaves no room for it, the entry says **Enabled (no port)** |
+| **Disabled** | never plugs it in: a game that can save finds a SaveKey, and keeps its high scores without the voice |
+
+With *Auto*, the entry also says what has been decided for the game you are
+playing: **Auto (on)** or **Auto (off)**. Changing it takes effect at once, but
+many games look for the AtariVox only when they start: if nothing is heard, press
+RESET, or leave the game and start it again.
+
+* **The second player keeps the joystick.** On the real console the AtariVox
+  takes the place of the right joystick; here both are there. In the QuadTari
+  games it takes the fourth slot, and the joysticks of the first three players are
+  not touched.
+* **One memory for both.** AtariVox and SaveKey share the same file on the card
+  (`stella/nvram/savekey_eeprom.dat`), so your high scores are the same with the
+  voice and without it. If an earlier version left you with two files, they are
+  merged the first time, and the second one is kept as `atarivox_eeprom.dat.old`.
+* **High scores reach the card on their own**, a few seconds after the game has
+  saved them, and not only when you leave the game. They are written to a copy
+  that takes the place of the old file when it is complete, and if the power
+  goes half way the old one is still there. On a card with no room for the copy
+  the old file is written over instead; if that is not possible either, a message
+  says so.
+
 ### New: SoC temperature on screen while playing
 
 A single line at the bottom of the screen showing temperature and the current CPU
@@ -357,31 +420,40 @@ column, below Select and Reset.
 
 The image is 48 MB and grows to the size of your card on first boot.
 
-* FAT32, capped at 32 GB.
+* FAT32, capped at 32 GB. A card smaller than about 600 MB is left as it is, and
+  so is one with other partitions on it.
+* **Losing the power is not a disaster.** Your data are copied to a new partition
+  in the free space of the card, then read back and compared byte by byte with
+  the originals. Only after that does the new partition take the place of the old
+  one, and that is the write of a single sector. At any moment the card can start
+  the console; if the work was interrupted, it begins again.
 * A full-screen **"DO NOT TURN OFF THE CONSOLE"** message with a live
   `n / total` file counter, so nobody pulls the plug on what looks like a hang.
   (This needed a small framebuffer renderer: the kernel is built without a
   framebuffer console, so ordinary text output is invisible.)
-* The message appears after roughly **30 seconds of black screen** — that part is
-  the console booting, before the emulator or any of this code runs, and there is
-  nothing to display during it. It is not a hang.
-* It only runs when the `expand` marker file is present, and the file is deleted
+* The message appears as soon as the console has booted. Until then the screen is
+  black, because nothing that could write on it is running yet. It is not a hang.
+* It only runs when the `expand` marker file is present, and the file is gone
   once it succeeds — replacing `uImage` on a card you already use will never
-  reformat anything.
+  move anything. `sys/expand.log` says how it went. After three attempts that did
+  not reach the end it is not tried again, and the file becomes `expand.failed`:
+  give it back its old name to let it try again.
 * The image ships with a correct BPB *hidden sectors* field. `mformat` leaves it
   at zero, which makes Windows treat the volume as needing repair and write to it
   the moment it is mounted — which in turn makes the *verify* pass of Windows
-  imaging tools fail even though the write was perfectly fine.
+  imaging tools fail even though the write was perfectly fine. The expanded
+  partition has it right too.
 
 ### Changed defaults
 
 * **The image boots at 1104 MHz, not 1200 MHz**, because a number of units lock
-  up at 1.2 GHz. See [What to actually set](#what-to-actually-set). If you really
-  want the old behaviour, edit `sys/settings` on the card and comment the
-  `CPU_FREQ` line out.
+  up at 1.2 GHz. See [What to actually set](#what-to-actually-set). This is also
+  the speed without a `CPU_FREQ` line in `sys/settings`. If your console can take
+  1200 MHz, choose it in the *OC settings* menu: it is used while a game runs.
 * **In the menus the CPU drops to 480 MHz and the GPU to 168 MHz**, and both
   return to your settings the moment a game starts.
-* GPU stays at its 252 MHz boot value and DRAM at 624 MHz until you change them.
+* In games the GPU stays at its 252 MHz boot value, and the DRAM at 624 MHz, until
+  you change them.
 
 ### Extras for tinkerers
 
@@ -391,7 +463,8 @@ The image is 48 MB and grows to the size of your card on first boot.
   instead of guessing. Set it back to 0 when you are done.
 * **`sys/stella-test`** — if this file exists it replaces the emulator binary at
   boot, so alternative builds can be tried by copying one file instead of
-  rebuilding the kernel. Remove it to go back.
+  rebuilding the kernel. Remove it to go back. A file that is not all there is not
+  used, and `sys/stella-test.log` says how it went.
 * **`/sys/kernel/atarikey/raw`** — a read-only kernel entry showing exactly what
   the controller microcontroller is sending right now. The OC settings screen
   displays it live.
@@ -400,36 +473,39 @@ The image is 48 MB and grows to the size of your card on first boot.
 
 ## Console buttons
 
-| Button | In a game | In the menus |
-|---|---|---|
-| **MODE** (front) | Select | next tab |
-| **RESET** (front) | Reset | down |
-| **SKILL P1** (front) | left difficulty | confirm |
-| **SKILL P2** (front) | right difficulty | cancel |
-| **SAVE** (front) | save state | up |
-| **LOAD** (front) | load state | previous tab |
-| **COLOR / B-W** (rear) | colour / B&W switch — *optionally* temperature on/off | — |
-| **4:3 / 16:9** (rear) | Commands menu | — |
-| **FRY** (rear) | exit to the launcher | — |
+| Button | In a game | In the list of games | In the menus |
+|---|---|---|---|
+| **MODE** (front) | Select | page down | next item |
+| **RESET** (front) | Reset | next game | down |
+| **SKILL P1** (front) | left difficulty | start the game | confirm |
+| **SKILL P2** (front) | right difficulty | power-on options | cancel |
+| **SAVE** (front) | save state | previous game | up |
+| **LOAD** (front) | load state | page up | previous item |
+| **COLOR / B-W** (rear) | colour / B&W switch — *optionally* temperature on/off | settings | — |
+| **4:3 / 16:9** (rear) | Commands menu | — | previous tab |
+| **FRY** (rear) | exit to the launcher | — | next tab |
 
 ---
 
 ## `sys/settings`
 
 A plain text file on the card. Lines that this firmware does not know are left
-alone, so it is safe to keep your own entries in it.
+alone, so it is safe to keep your own entries in it. Spaces around the `=`,
+quotes, a comment after a space and the line endings of Windows are all fine, and
+a value that makes no sense, or is out of range, counts as a missing line: a typo
+in this file cannot stop the console from starting.
 
 ```
 CPU_FREQ=1104000     # 1200000 / 1104000 / 1008000 / 912000
 CPU_IDLE=480000      # clock used in the launcher and menus, 0 = same as game
-GPU_FREQ=252         # 168 / 252 / 312 / 384 / 456
+GPU_FREQ=252         # 168 / 252 / 312 / 384 / 456 / 528 / 576
 DRAM_CLK=624         # record of what was written to U-Boot; change from the menu
-DUMP_TO_SD=1         # save cartridge dumps to the card
+DUMP_TO_SD=1         # save cartridge dumps to the card, 0 = off
 BENCH=0              # benchmark frames at ROM start, 0 = off
 ```
 
-`DONT_OVERCLOCK` from the older firmware is still honoured, and means the same as
-`CPU_FREQ=1008000`.
+`DONT_OVERCLOCK` from the older firmware is still honoured: it means the same as
+`CPU_FREQ=1008000`, and counts only when there is no `CPU_FREQ` line.
 
 ---
 
@@ -519,7 +595,8 @@ imposes.
 * **Cartridge dumping is slow by design.** The cartridge is not on a bus — its
   contents arrive through a microcontroller at 115200 baud, roughly one byte
   every 87 µs against the 838 ns of a real 2600. Nothing in software can change
-  this.
+  this. The microcontroller knows four sizes, 4, 8, 16 and 32 KB: if it does not
+  recognise the cartridge, the console just shows the list of games.
 * **From 75 °C the console throttles itself.** It drops the CPU to 912 MHz on
   its own, whatever you selected in the menu — see
   [Thermal throttling](#thermal-throttling).
@@ -559,7 +636,8 @@ This firmware ships **Stella**, which is GPL v2, so the source it was built from
 has to travel with it. It is in two places, either of which is complete:
 
 * **[lroby74/stella, branch `retron77-hd-70`](https://github.com/lroby74/stella/tree/retron77-hd-70)**
-  — commit `ba78982`, plus `app/stella/atarivox-auto.patch` in this repository, applied automatically during the build. Together they are the exact tree this release was compiled from. Diffing it
+  — at the commit this repository points to (the `app/stella/stella`
+  submodule). It is the exact tree the release was compiled from. Diffing it
   against upstream's `7.0` tag shows every change, and nothing else.
   The 6.7.1 release was built from branch
   [`retron77-hd`](https://github.com/lroby74/stella/tree/retron77-hd), commit
@@ -663,16 +741,21 @@ later.
 
 **5. Two glibc functions have to be supplied by hand.** GCC 13's headers route
 `strtoul` to `__isoc23_strtoul`, and 7.0 calls `arc4random`; neither exists in
-glibc 2.33. A dozen lines forwarding them to `strtoul` and `getrandom` are
-enough, linked in through `LIBS`.
+glibc 2.33. A few lines are enough, linked in through `LIBS`: the first one goes
+to `strtoul`, the second one reads `/dev/urandom` (glibc has `getrandom`, but the
+console's 3.4 kernel does not).
 
-The build files now apply these steps automatically. Put the original GCC 10
-toolchain at `toolchain/toolchain`, its libc sysroot at
-`toolchain/sysroot-glibc`, and GCC 13 at `toolchain/gcc13` (or set
-`GCC13_TOOLCHAIN` and `OLD_SYSROOT` to their paths), then run plain `make`.
-The build is reproducible: timestamps and build identifiers are fixed, so a
-clean build from the published source produces the same `uImage` hash as the
-release when the same toolchains are used.
+`./build.sh` does all of this by itself. If you already have the two toolchains,
+put the original GCC 10 at `toolchain/toolchain` and GCC 13 at `toolchain/gcc13`
+before you run it: what is there is not downloaded again. Use it instead of plain
+`make` also the next times: it sets what the build needs around it, and hands over
+to `make` whatever you write after it. In a git clone it also puts the submodules
+at the commits recorded here: if you have committed something of your own in one of
+them, `git add` that submodule in this repository first.
+
+The build is reproducible: timestamps and build identifiers are fixed, so a clean
+build from the published source produces the same `uImage` hash as the release when
+the same toolchains are used.
 
 **Verify the result before copying it to a card.** Two checks, both of which
 must pass, or the console shows a black screen and tells you nothing:
@@ -681,6 +764,11 @@ must pass, or the console shows a black screen and tells you nothing:
 readelf -d  stella | grep libstdc++          # must print nothing
 readelf -sW stella | grep -oE 'GLIBC_2\.[0-9]+' | sort -uV | tail -1   # must not exceed 2.33
 ```
+
+**The `uImage` must not go over 8 MiB.** Everything is inside it, Stella included,
+and the U-Boot on the cards refuses a larger one: it says so on the serial port,
+starts again, and goes on like that for ever behind a black screen. The build
+checks it, and says how much room is left.
 
 Three further things are worth writing down.
 
@@ -704,17 +792,17 @@ then treats as cold. The PGO binary is also 16% larger, which a 32 KB L1
 instruction cache does not appreciate.
 
 Those figures were measured on the 6.7.1 build; nothing about 7.0 changes the
-reasoning. The released image is therefore built with a plain `make`. If you want to try
+reasoning. The released image is therefore built without PGO. If you want to try
 PGO anyway, note that the profiling step needs a working `qemu-user`: under
 WSL 1 it cannot map the guest address space at all and the build dies there;
 WSL 2, ordinary Linux, or the upstream Docker container are fine.
 
-**Stella still leaves `src/sqlite` out of its core module list**, so it has to be
-added back in `app/stella/config/config.mak` or the link fails on about thirty
-`sqlite3_*` symbols. Unchanged since 6.7.1.
+**Stella still leaves `src/lib/sqlite` out of its core module list**, and
+`app/stella/config/config.mak` adds it back: without that line the link fails on
+about thirty `sqlite3_*` symbols. Unchanged since 6.7.1.
 
 **If you change the architecture flags, change them in `LDFLAGS` too.** With
 `-flto` most code generation happens at link time, so mixing `-mcpu=cortex-a7` in
-`CXXFLAGS` with the `-march=armv7-a` left in `LDFLAGS` makes gcc 10 abort with an
-internal compiler error. Note that `-mthumb` is a no-op here: the Arm toolchain
+`CXXFLAGS` with the `-march=armv7-a` left in `LDFLAGS` made GCC 10, which Stella
+was built with until 6.7.1, abort with an internal compiler error. Note that `-mthumb` is a no-op here: the Arm toolchain
 is configured `--with-mode=thumb`, so this firmware has always been Thumb-2.
