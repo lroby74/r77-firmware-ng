@@ -1,11 +1,14 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <termios.h>
 #include <signal.h>
 #include <string.h>
+#include <time.h>
 #include <wait.h>
+#include <sys/select.h>
 #include <sys/stat.h>
 
 #include "md5.h"
@@ -25,6 +28,17 @@ enum State state = STATE_NO_STELLA;
 pid_t stellaPid;
 int tty_fd = 0;
 
+// When Stella was last launched, and how many times in a row it has not lasted
+time_t stellaStarted = 0;
+int stellaFailures = 0;
+
+static time_t seconds(void) {
+	struct timespec now;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return now.tv_sec;
+}
+
 int ReadMCU(unsigned char *buf, int len){
 	fd_set fdset;
 	struct timeval timeout = {2, 0};//set the timeout as 1 sec for each read
@@ -38,6 +52,7 @@ int ReadMCU(unsigned char *buf, int len){
 		if(select(maxfd, &fdset, NULL, NULL, &timeout) > 0){
 			if(FD_ISSET(tty_fd, &fdset)){
 				rev_num = read(tty_fd, buf2, 1);
+				if(rev_num <= 0) return -1;
 				total_len += rev_num;
 				buf2 += rev_num;
 				if(total_len >= len){
@@ -73,17 +88,27 @@ void OpenMCU(){
 	return ;
 }
 
+// Stella saves what it has to when it is asked to go. If it does not go, it is
+// made to: waiting for ever would leave the console dead.
+static void stopStella(void) {
+	int exitStatus;
+
+	printf("killing stella...\n");
+	kill(stellaPid, SIGTERM);
+
+	for (int i = 0; i < 50; i++) {
+		if (waitpid(stellaPid, &exitStatus, WNOHANG) != 0) return;
+		usleep(100000);
+	}
+
+	kill(stellaPid, SIGKILL);
+	waitpid(stellaPid, &exitStatus, 0);
+}
+
 void runStella(const char* romfile) {
 	if (!romfile && state == STATE_STELLA_WITHOUT_ROM) return;
 
-	if (state != STATE_NO_STELLA) {
-		printf("killing stella...\n");
-
-		kill(stellaPid, SIGTERM);
-
-		int exitStatus;
-		waitpid(stellaPid, &exitStatus, 0);
-	}
+	if (state != STATE_NO_STELLA) stopStella();
 
 	pid_t pid = fork();
 
@@ -99,7 +124,62 @@ void runStella(const char* romfile) {
 		exit(0);
 	} else {
 		stellaPid = pid;
+		stellaStarted = seconds();
 		state = romfile ? STATE_STELLA_WITH_ROM : STATE_STELLA_WITHOUT_ROM;
+	}
+}
+
+// Stella is all there is on this console: if it goes by itself (a crash, or Quit
+// from a menu), start it again, or the screen stays black until the power is
+// pulled. Not in a tight loop, should it be unable to run at all.
+static void watchStella(void) {
+	int exitStatus;
+
+	if (state == STATE_NO_STELLA) return;
+	if (waitpid(stellaPid, &exitStatus, WNOHANG) != stellaPid) return;
+
+	printf("stella has gone (%d), launching it again\n", exitStatus);
+	state = STATE_NO_STELLA;
+
+	if (seconds() - stellaStarted > 10) stellaFailures = 0;
+	else if (++stellaFailures > 3) sleep(5);
+
+	runStella(NULL);
+}
+
+// The four bytes the MCU sends when a cartridge is plugged or unplugged, and when
+// it is asked. They may not arrive all together, and read() does not wait for
+// those that are missing.
+static void readStatus(unsigned char* buf) {
+	const time_t since = seconds();
+	int received = 0;
+
+	while (received < 4) {
+		fd_set fdset;
+		struct timeval timeout = {1, 0};
+
+		if (received > 0) { timeout.tv_sec = 0; timeout.tv_usec = 200000; }
+
+		if (tty_fd < 0) {
+			sleep(1);
+		} else {
+			FD_ZERO(&fdset);
+			FD_SET(tty_fd, &fdset);
+
+			if (select(tty_fd + 1, &fdset, NULL, NULL, &timeout) > 0) {
+				const int n = read(tty_fd, buf + received, 4 - received);
+
+				if (n > 0) received += n;
+				else if (n < 0 && errno != EINTR) sleep(1);
+			} else {
+				received = 0; // the rest is not coming: start again
+			}
+		}
+
+		watchStella();
+
+		// An MCU that says nothing must not leave the console without a menu
+		if (state == STATE_NO_STELLA && received == 0 && seconds() - since > 3) runStella(NULL);
 	}
 }
 
@@ -136,6 +216,14 @@ const char* romfile_path(unsigned char* rom, int size, const char* destination) 
 	return path;
 }
 
+static int writeRom(const char* romfile, const unsigned char* rom, int size) {
+	FILE* file = fopen(romfile, "w");
+	if (file == NULL) return 0;
+
+	const int written = fwrite(rom, 1, size, file) == (size_t)size;
+	return fclose(file) == 0 && written;
+}
+
 int main(int argc, char** argv){
 	if (argc != 2) {
 		fprintf(stderr, "usage: dumper <destination>\n");
@@ -153,12 +241,12 @@ int main(int argc, char** argv){
 	OpenMCU();
 	memset(buf, 0, 32 * 1024);
 
-	write(tty_fd, status_cmd, 4); //send read status, for first time booting
+	if (tty_fd >= 0) write(tty_fd, status_cmd, 4); //send read status, for first time booting
 
 	while (1)
 	{
 		memset(buf, 0, 32 * 1024);
-		read(tty_fd, buf, 4);//MCU will auto generate status data when plug/unplug
+		readStatus(buf);//MCU will auto generate status data when plug/unplug
 
 		if(*(buf + 2) == 0){
 			printf("No Cartridge\n");
@@ -229,9 +317,13 @@ int main(int argc, char** argv){
 
 		const char* romfile = romfile_path(buf, receive_count, destination);
 
-		FILE* file = fopen(romfile, "w");
-		fwrite(buf, 1, receive_count, file);
-		fclose(file);
+		if (!writeRom(romfile, buf, receive_count)) {
+			// A full or protected card: the game can be played all the same
+			printf("failed to write %s\n", romfile);
+			if (romfile != destination) remove(romfile);
+			romfile = "/tmp/rom_dump.bin";
+			if (!writeRom(romfile, buf, receive_count)) romfile = NULL;
+		}
 		sync();
 
 		runStella(romfile);
@@ -239,4 +331,3 @@ int main(int argc, char** argv){
 
 	close(tty_fd);
 }
-
