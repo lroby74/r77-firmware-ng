@@ -190,16 +190,19 @@ static void atari_i2c_keys_report_event(struct work_struct *work){
   int cur_paddle2 = 0;
   int cur_paddle3 = 0;
 
-  g_i2c_key.left.key = 0;
-  g_i2c_key.right.key = 0;
-
   if(g_client){
     char data[4];
+    struct i2c_key fresh;
     int ret = 0;
 
     data[0] = 0x0;
     i2c_master_send(g_client, data, 1);
-    ret = i2c_master_recv(g_client, (char*)&g_i2c_key, 7); //return 7 bytes data from MCU
+    // Into a copy: a failed read must not pass for "everything pressed" (the
+    // lines are active low), or the next good one finds no change and the
+    // press of a button in that instant is lost
+    ret = i2c_master_recv(g_client, (char*)&fresh, 7); //return 7 bytes data from MCU
+    if(ret == 7)
+      g_i2c_key = fresh;
 //    printk("stanley ret=%d len=%d, right=0x%x, R_PA=0x%x, R_PB=0x%x, left=0x%x, L_PA=0x%x, L_PB=0x%x\n",
 //      ret, g_i2c_key.len, g_i2c_key.right.key, g_i2c_key.paddle0, g_i2c_key.paddle1, g_i2c_key.left.key, g_i2c_key.paddle2, g_i2c_key.paddle3);
     if(ret == 7){
@@ -415,10 +418,10 @@ static void atari_i2c_keys_report_event(struct work_struct *work){
           //printk("Right Fire\n");
         }
       }
-    }
 
-    old_key.left.key = g_i2c_key.left.key;
-    old_key.right.key = g_i2c_key.right.key;
+      old_key.left.key = g_i2c_key.left.key;
+      old_key.right.key = g_i2c_key.right.key;
+    }
   }
   mod_timer( &atari_i2c_timer, (jiffies) + 1);
 }
